@@ -31,6 +31,7 @@ fi
   "$ENGINE/kernel_validation.cpp" \
   "$ENGINE/weight_streamer.cpp" \
   "$ENGINE/sampler.cpp" \
+  "$ENGINE/gpu_sampling.cpp" \
   "$ENGINE/quantization.cpp" \
   "$ENGINE/kv_cache.cpp" \
   "$ENGINE/memory_planner.cpp" \
