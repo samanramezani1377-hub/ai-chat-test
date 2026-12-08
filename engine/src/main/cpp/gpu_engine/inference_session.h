@@ -6,6 +6,7 @@
 #include "model_registry.h"
 #include "quantization.h"
 #include "sampler.h"
+#include "gpu_sampling.h"
 #include "tokenizer.h"
 #include "weight_streamer.h"
 
@@ -46,6 +47,7 @@ public:
 
 private:
     Status read_last_token_logits(std::vector<float>& logits);
+    Status sample_last_token_gpu(int32_t& token_id);
     Status run_model_step(uint64_t token_count);
     void unload_locked() noexcept;
     std::string backend_name() const;
@@ -61,6 +63,7 @@ private:
     std::unique_ptr<GgufModelLoader> loader_;
     std::unique_ptr<MemoryManager> memory_;
     std::unique_ptr<KvCache> kv_cache_;
+    std::unique_ptr<GpuGreedySampler> gpu_sampler_;
     ModelExecutionPlan plan_;
     ModelExecutionContext context_;
     ModelGpuMemoryEstimateReport memory_estimate_;
