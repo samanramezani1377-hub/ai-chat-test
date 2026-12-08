@@ -1248,16 +1248,34 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
             if (!status.ok()) {
                 // A failed/unavailable GPU sampler is never allowed to corrupt
                 // generation. Fall back to the existing CPU reference path.
+                const auto readback_started = std::chrono::steady_clock::now();
                 status = read_last_token_logits(logits);
+                const auto readback_finished = std::chrono::steady_clock::now();
+                if (index == 0) {
+                    last_prefill_readback_ms_ = static_cast<uint64_t>(
+                        std::chrono::duration_cast<std::chrono::milliseconds>(
+                            readback_finished - readback_started).count());
+                    last_prefill_readback_timing_valid_ = status.ok();
+                }
                 if (status.ok()) {
                     last_first_step_top_logits_ = summarize_top_logits(logits);
                     status = sampler.sample(logits, history, sampled);
                 }
             } else if (index == 0) {
+                last_prefill_readback_ms_ = 0;
+                last_prefill_readback_timing_valid_ = true;
                 last_first_step_top_logits_ = "gpu_greedy_sampler";
             }
         } else {
+            const auto readback_started = std::chrono::steady_clock::now();
             status = read_last_token_logits(logits);
+            const auto readback_finished = std::chrono::steady_clock::now();
+            if (index == 0) {
+                last_prefill_readback_ms_ = static_cast<uint64_t>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        readback_finished - readback_started).count());
+                last_prefill_readback_timing_valid_ = status.ok();
+            }
             if (status.ok()) {
                 if (index == 0) last_first_step_top_logits_ = summarize_top_logits(logits);
                 status = sampler.sample(logits, history, sampled);
@@ -1466,6 +1484,10 @@ std::string GpuInferenceSession::diagnostics() const {
            << ";output_tokens=" << last_output_tokens_
            << ";decode_tokens_per_second=" << last_decode_tokens_per_second_
            << ";generation_result=" << (last_generation_completed_ ? "COMPLETED" : "NOT_COMPLETED")
+           << ";gpu_sampler_ready=" << (gpu_sampler_ && gpu_sampler_->ready() ? "true" : "false")
+           << ";gpu_sampler_dispatches=" << (gpu_sampler_ ? gpu_sampler_->dispatch_count() : 0)
+           << ";gpu_sampler_readback_bytes=" << (gpu_sampler_ ? gpu_sampler_->readback_bytes() : 0)
+           << ";gpu_sampler_policy=greedy_only_temperature_zero_or_top_k_one_repetition_penalty_one"
            << ";cpu_fallback_available=false"
            << ";gpu_feature_count=" << gpu_features.size()
            << ";gpu_features=";
