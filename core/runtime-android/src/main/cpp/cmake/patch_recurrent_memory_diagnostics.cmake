@@ -78,7 +78,7 @@ if (NOT _memory MATCHES "AI_CHAT_RECURRENT_MEMORY_ALLOCATION_V2")
 
     ai_chat_replace_once(_memory
         "    }\n\n    if (is_empty()) {"
-        "    }\n    LLAMA_LOG_INFO(\"AI_CHAT_RECURRENT_MEMORY_READY buffers=%zu elapsedMs=%.3f\\n\", ctxs_bufs.size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ai_chat_memory_started).count());\n\n    if (is_empty()) {"
+        "    }\n    LLAMA_LOG_INFO(\"AI_CHAT_RECURRENT_MEMORY_READY buffers=%zu elapsedMs=%.3f\\n\", ctxs_bufs.bufs.size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ai_chat_memory_started).count());\n\n    if (is_empty()) {"
         "record successful recurrent memory initialization")
 
     string(APPEND _memory "\n// AI_CHAT_RECURRENT_MEMORY_ALLOCATION_V2\n")
