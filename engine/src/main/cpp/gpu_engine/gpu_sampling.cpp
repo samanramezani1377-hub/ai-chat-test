@@ -12,7 +12,6 @@ constexpr uint32_t kWorkgroupSize = 64;
 const char* wgsl_source() {
     return R"(
 struct Logits { values: array<f32> };
-struct Result { token: atomic<u32> };
 @group(0) @binding(0) var<storage, read> logits: Logits;
 @group(0) @binding(1) var<storage, read_write> result: array<u32>;
 var<workgroup> partial_values: array<f32, 64>;
