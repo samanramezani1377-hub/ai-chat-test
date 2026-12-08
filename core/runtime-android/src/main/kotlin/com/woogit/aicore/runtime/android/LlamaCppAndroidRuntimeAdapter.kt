@@ -192,6 +192,7 @@ class LlamaCppAndroidRuntimeAdapter(
         val prompt = try {
             when (loadedArchitecture) {
                 "lfm2" -> Lfm2PromptFormatter.format(safeMessages)
+                "lfm3" -> Lfm3PromptFormatter.format(safeMessages, enableThinking = settings.enableThinking)
                 "llama" -> MiniCpm5PromptFormatter.format(safeMessages)
                 else -> Qwen3PromptFormatter.format(safeMessages, enableThinking = settings.enableThinking)
             }
@@ -201,10 +202,10 @@ class LlamaCppAndroidRuntimeAdapter(
         // Cache the exact leading system-message token prefix independently of session
         // history. Hybrid/recurrent models cannot safely roll back arbitrary KV positions,
         // so native code snapshots this stable prefix and restores it for a new session.
-        val systemPrefixText = if (loadedArchitecture == "lfm2" || loadedArchitecture == "llama") {
-            ""
-        } else {
-            Qwen3PromptFormatter.formatSystemPrefix(safeMessages)
+        val systemPrefixText = when (loadedArchitecture) {
+            "lfm2", "llama" -> ""
+            "lfm3" -> Lfm3PromptFormatter.formatSystemPrefix(safeMessages)
+            else -> Qwen3PromptFormatter.formatSystemPrefix(safeMessages)
         }
         val cachePrefixTokens = if (systemPrefixText.isNotBlank()) {
             NativeLlamaCpp.countTokens(systemPrefixText).takeIf { it > 0 } ?: 0
@@ -398,6 +399,7 @@ class LlamaCppAndroidRuntimeAdapter(
     ): String =
         when (loadedArchitecture) {
             "lfm2" -> Lfm2PromptFormatter.format(messages)
+            "lfm3" -> Lfm3PromptFormatter.format(messages, enableThinking = enableThinking)
             "llama" -> MiniCpm5PromptFormatter.format(messages)
             else -> Qwen3PromptFormatter.format(messages, enableThinking = enableThinking)
         }
