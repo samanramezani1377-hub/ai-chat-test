@@ -183,30 +183,30 @@ endif()
 
 # Pass 1 previously had only boundary markers. Trace each leaf/node and the
 # backend lookup so a fatal assertion can be tied to the exact tensor.
-file(READ "${_backend_file}" _backend)
+file(READ "\${_backend_file}" _backend)
 if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_PASS1_TENSOR_TRACE_V1")
     ai_chat_replace_once(_backend
         "    // pass 1: assign backends to ops with pre-allocated inputs"
-        "    // pass 1: assign backends to ops with pre-allocated inputs\\n    GGML_LOG_INFO(\\"AI_CHAT_GRAPH_SPLIT_PASS1_LEAF_LOOP_BEGIN count=%d backends=%d\\n\\", graph->n_leafs, sched->n_backends);"
+        "    // pass 1: assign backends to ops with pre-allocated inputs\n    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS1_LEAF_LOOP_BEGIN count=%d backends=%d\\n\", graph->n_leafs, sched->n_backends);"
         "mark pass 1 leaf assignment loop")
     ai_chat_replace_once(_backend
-        "        struct ggml_tensor * leaf = graph->leafs[i];\\n        int * leaf_backend_id = &tensor_backend_id(leaf);"
-        "        struct ggml_tensor * leaf = graph->leafs[i];\\n        int * leaf_backend_id = &tensor_backend_id(leaf);\\n        GGML_LOG_INFO(\\"AI_CHAT_GRAPH_SPLIT_PASS1_LEAF index=%d name=%s op=%d existingBackend=%d\\n\\", i, leaf->name, (int) leaf->op, *leaf_backend_id);"
+        "        struct ggml_tensor * leaf = graph->leafs[i];\n        int * leaf_backend_id = &tensor_backend_id(leaf);"
+        "        struct ggml_tensor * leaf = graph->leafs[i];\n        int * leaf_backend_id = &tensor_backend_id(leaf);\n        GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS1_LEAF index=%d name=%s op=%d existingBackend=%d\\n\", i, leaf->name, (int) leaf->op, *leaf_backend_id);"
         "trace leaf before backend assignment")
     ai_chat_replace_once(_backend
         "            *leaf_backend_id = ggml_backend_sched_backend_id_from_cur(sched, leaf);"
-        "            *leaf_backend_id = ggml_backend_sched_backend_id_from_cur(sched, leaf);\\n            GGML_LOG_INFO(\\"AI_CHAT_GRAPH_SPLIT_PASS1_LEAF_ASSIGNED index=%d backend=%d\\n\\", i, *leaf_backend_id);"
+        "            *leaf_backend_id = ggml_backend_sched_backend_id_from_cur(sched, leaf);\n            GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS1_LEAF_ASSIGNED index=%d backend=%d\\n\", i, *leaf_backend_id);"
         "trace leaf backend lookup result")
     ai_chat_replace_once(_backend
-        "    for (int i = 0; i < graph->n_nodes; i++) {\\n        struct ggml_tensor * node = graph->nodes[i];\\n        int * node_backend_id = &tensor_backend_id(node);"
-        "    GGML_LOG_INFO(\\"AI_CHAT_GRAPH_SPLIT_PASS1_NODE_LOOP_BEGIN count=%d\\n\\", graph->n_nodes);\\n    for (int i = 0; i < graph->n_nodes; i++) {\\n        struct ggml_tensor * node = graph->nodes[i];\\n        int * node_backend_id = &tensor_backend_id(node);\\n        GGML_LOG_INFO(\\"AI_CHAT_GRAPH_SPLIT_PASS1_NODE index=%d name=%s op=%d existingBackend=%d\\n\\", i, node->name, (int) node->op, *node_backend_id);"
+        "    for (int i = 0; i < graph->n_nodes; i++) {\n        struct ggml_tensor * node = graph->nodes[i];\n        int * node_backend_id = &tensor_backend_id(node);"
+        "    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS1_NODE_LOOP_BEGIN count=%d\\n\", graph->n_nodes);\n    for (int i = 0; i < graph->n_nodes; i++) {\n        struct ggml_tensor * node = graph->nodes[i];\n        int * node_backend_id = &tensor_backend_id(node);\n        GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS1_NODE index=%d name=%s op=%d existingBackend=%d\\n\", i, node->name, (int) node->op, *node_backend_id);"
         "trace node before backend assignment")
     ai_chat_replace_once(_backend
         "            *node_backend_id = ggml_backend_sched_backend_id_from_cur(sched, node);"
-        "            *node_backend_id = ggml_backend_sched_backend_id_from_cur(sched, node);\\n            GGML_LOG_INFO(\\"AI_CHAT_GRAPH_SPLIT_PASS1_NODE_ASSIGNED index=%d backend=%d\\n\\", i, *node_backend_id);"
+        "            *node_backend_id = ggml_backend_sched_backend_id_from_cur(sched, node);\n            GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS1_NODE_ASSIGNED index=%d backend=%d\\n\", i, *node_backend_id);"
         "trace node backend lookup result")
-    string(APPEND _backend "\\n// AI_CHAT_GRAPH_SPLIT_PASS1_TENSOR_TRACE_V1\\n")
-    file(WRITE "${_backend_file}" "${_backend}")
+    string(APPEND _backend "\n// AI_CHAT_GRAPH_SPLIT_PASS1_TENSOR_TRACE_V1\n")
+    file(WRITE "\${_backend_file}" "\${_backend}")
 endif()
 
 if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_CONTEXT_FAILURE_V1")
