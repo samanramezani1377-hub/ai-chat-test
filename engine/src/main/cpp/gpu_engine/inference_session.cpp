@@ -998,8 +998,13 @@ Status GpuInferenceSession::read_last_token_logits(std::vector<float>& logits) {
         return {StatusCode::NotReady, "Model plan did not retain a logits output tensor"};
     const Tensor& tensor = found->second;
     const auto& shape = tensor.descriptor().shape;
-    if (tensor.descriptor().data_type != DataType::F32 || shape.size() != 2 ||
-        shape[0] == 0 || shape[1] != plan_.vocabulary_size || shape[1] > UINT32_MAX)
+    if (!tensor.buffer() || tensor.descriptor().data_type != DataType::F32 ||
+        tensor.descriptor().layout != TensorLayout::Contiguous || shape.size() != 2 ||
+        shape[0] == 0 || shape[1] != plan_.vocabulary_size || shape[1] > UINT32_MAX ||
+        (!tensor.descriptor().strides_bytes.empty() &&
+         (tensor.descriptor().strides_bytes.size() != 2 ||
+          tensor.descriptor().strides_bytes[0] != shape[1] * sizeof(float) ||
+          tensor.descriptor().strides_bytes[1] != sizeof(float))))
         return {StatusCode::Unsupported, "Logits output must be contiguous F32 [tokens,vocabulary]"};
     const uint64_t vocabulary = shape[1];
     const uint64_t row_bytes = vocabulary * sizeof(float);
@@ -1025,8 +1030,13 @@ Status GpuInferenceSession::sample_last_token_gpu(int32_t& token_id) {
         return {StatusCode::NotReady, "Model plan did not retain a logits output tensor"};
     const Tensor& tensor = found->second;
     const auto& shape = tensor.descriptor().shape;
-    if (tensor.descriptor().data_type != DataType::F32 || shape.size() != 2 ||
-        shape[0] == 0 || shape[1] != plan_.vocabulary_size || shape[1] > UINT32_MAX)
+    if (!tensor.buffer() || tensor.descriptor().data_type != DataType::F32 ||
+        tensor.descriptor().layout != TensorLayout::Contiguous || shape.size() != 2 ||
+        shape[0] == 0 || shape[1] != plan_.vocabulary_size || shape[1] > UINT32_MAX ||
+        (!tensor.descriptor().strides_bytes.empty() &&
+         (tensor.descriptor().strides_bytes.size() != 2 ||
+          tensor.descriptor().strides_bytes[0] != shape[1] * sizeof(float) ||
+          tensor.descriptor().strides_bytes[1] != sizeof(float))))
         return {StatusCode::Unsupported, "GPU sampling requires contiguous F32 [tokens,vocabulary] logits"};
     const uint64_t row_bytes = shape[1] * sizeof(float);
     if (shape[0] - 1 > UINT64_MAX / row_bytes)
