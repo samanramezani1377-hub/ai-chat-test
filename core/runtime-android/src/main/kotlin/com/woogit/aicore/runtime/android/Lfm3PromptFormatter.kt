@@ -51,7 +51,8 @@ internal object Lfm3PromptFormatter {
                 }
             }
 
-            val lastUserIndex = messages.indexOfLast { it.role == ChatMessage.Role.USER }\n            for (index in startIndex until messages.size) {
+            val lastUserIndex = messages.indexOfLast { it.role == ChatMessage.Role.USER }
+            for (index in startIndex until messages.size) {
                 val message = messages[index]
                 when (message.role) {
                     ChatMessage.Role.SYSTEM -> {
