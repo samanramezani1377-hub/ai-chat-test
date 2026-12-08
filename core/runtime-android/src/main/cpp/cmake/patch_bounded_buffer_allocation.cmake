@@ -251,9 +251,10 @@ if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_BOUNDED_BUFFER_ALLOCATION_V1")
     ai_chat_replace_once(_webgpu
         [=[            GGML_ABORT("ggml_webgpu: Device error! Reason: %d, Message: %s\n", static_cast<int>(reason),
                        std::string(message).c_str());]=]
-        [=[            GGML_LOG_ERROR("ggml_webgpu: uncaptured device error (non-fatal diagnostic): reason=%d message=%s\n",
+        [=[            g_webgpu_device_error.store(true, std::memory_order_release);
+            GGML_LOG_ERROR("ggml_webgpu: uncaptured device error (non-fatal diagnostic): reason=%d message=%s\n",
                            static_cast<int>(reason), std::string(message).c_str());]=]
-        "do not turn recoverable WebGPU validation errors into SIGABRT")
+        "record recoverable WebGPU device errors without aborting")
     ai_chat_replace_once(_webgpu
         "#define WEBGPU_STORAGE_BUF_BINDING_MULT          4    // a storage buffer binding size must be a multiple of 4"
         "#define WEBGPU_STORAGE_BUF_BINDING_MULT          4    // a storage buffer binding size must be a multiple of 4\n\n// Dawn C++ callback wrappers require non-capturing function pointers; keep a process-wide fail-closed state.\nstatic std::atomic<bool> g_webgpu_device_error{false};"
@@ -281,19 +282,7 @@ if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_BOUNDED_BUFFER_ALLOCATION_V1")
                            std::string(message).c_str());
         });]=]
         "mark device lost using Dawn's non-capturing callback signature")
-    ai_chat_replace_once(_webgpu
-        [=[        [](const wgpu::Device & device, wgpu::ErrorType reason, wgpu::StringView message) {
-            GGML_UNUSED(device);
-            GGML_ABORT("ggml_webgpu: Device error! Reason: %d, Message: %s\n", static_cast<int>(reason),
-                       std::string(message).c_str());
-        });]=]
-        [=[        [](const wgpu::Device & device, wgpu::ErrorType reason, wgpu::StringView message) {
-            GGML_UNUSED(device);
-            g_webgpu_device_error.store(true, std::memory_order_release);
-            GGML_LOG_ERROR("ggml_webgpu: uncaptured device error (non-fatal diagnostic): reason=%d message=%s\\n",
-                           static_cast<int>(reason), std::string(message).c_str());
-        });]=]
-        "use Dawn's supported non-capturing uncaptured-error callback signature")
+    # The uncaptured-error callback body is patched above; do not patch it twice.
     ai_chat_replace_once(_webgpu
         [=[    ggml_backend_webgpu_device_context * ctx = static_cast<ggml_backend_webgpu_device_context *>(dev->context);
 
