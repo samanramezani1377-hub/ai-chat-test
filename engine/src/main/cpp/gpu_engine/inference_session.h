@@ -64,6 +64,7 @@ private:
     std::unique_ptr<MemoryManager> memory_;
     std::unique_ptr<KvCache> kv_cache_;
     std::unique_ptr<GpuGreedySampler> gpu_sampler_;
+    bool gpu_sampler_attempted_ = false;
     ModelExecutionPlan plan_;
     ModelExecutionContext context_;
     ModelGpuMemoryEstimateReport memory_estimate_;
