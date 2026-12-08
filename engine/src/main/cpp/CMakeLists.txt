@@ -68,6 +68,7 @@ add_library(ai_chat_gpu_engine STATIC
     ${ENGINE_DIR}/kernel_validation.cpp
     ${ENGINE_DIR}/weight_streamer.cpp
     ${ENGINE_DIR}/sampler.cpp
+    ${ENGINE_DIR}/gpu_sampling.cpp
     ${ENGINE_DIR}/quantization.cpp
     ${ENGINE_DIR}/kv_cache.cpp
     ${ENGINE_DIR}/memory_planner.cpp
