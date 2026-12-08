@@ -332,6 +332,17 @@ static void android_fatal_signal_handler(int signal_number, siginfo_t * info, vo
         native_write_text(g_native_fatal_fd, runtime_value, runtime_len);
         native_write_text(g_native_fatal_fd, "\n", 1);
 
+        // Preserve the last GGML/Dawn log callback payload in the crash report.
+        // Atomic character loads keep this path safe inside a fatal signal handler.
+        const char last_log_prefix[] = "NATIVE_FATAL_LAST_LOG=";
+        native_write_text(g_native_fatal_fd, last_log_prefix, sizeof(last_log_prefix) - 1);
+        for (size_t i = 0; i + 1 < sizeof(g_native_last_log); ++i) {
+            const char ch = g_native_last_log[i].load(std::memory_order_relaxed);
+            if (!ch) break;
+            native_write_text(g_native_fatal_fd, &ch, 1);
+        }
+        native_write_text(g_native_fatal_fd, "\n", 1);
+
         uintptr_t pc = 0;
         uintptr_t lr = 0;
 #if defined(__aarch64__)
