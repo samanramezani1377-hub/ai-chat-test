@@ -53,6 +53,21 @@ static int g_native_fatal_fd = -1;
 // Fixed-size last-event snapshot, readable from the fatal signal handler.
 static std::atomic<char> g_native_runtime_phase[192]{};
 static_assert(std::atomic<char>::is_always_lock_free, "Fatal signal phase snapshot requires lock-free atomics");
+ // Last GGML/Dawn log callback payload, snapshotted without allocation so the fatal
+ // signal handler can preserve the diagnostic immediately preceding SIGABRT.
+static std::atomic<char> g_native_last_log[768]{};
+static_assert(std::atomic<char>::is_always_lock_free, "Fatal signal log snapshot requires lock-free atomics");
+
+static void snapshot_native_log(const char *message) {
+    if (!message) message = "<null>";
+    size_t i = 0;
+    for (; i + 1 < sizeof(g_native_last_log); ++i) {
+        const char ch = message[i];
+        g_native_last_log[i].store(ch, std::memory_order_relaxed);
+        if (ch == '\0') return;
+    }
+    g_native_last_log[i].store('\0', std::memory_order_relaxed);
+}
 static std::mutex g_native_marker_mutex;
 static std::mutex g_backend_init_mutex;
 static bool g_backend_initialized = false;
@@ -1037,6 +1052,7 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeInit(JNIEnv *env, jc
     }
     llama_log_set([](enum ggml_log_level level, const char *text, void *) {
         const char *message = text ? text : "<null>";
+        snapshot_native_log(message);
         const int priority = level >= GGML_LOG_LEVEL_ERROR ? ANDROID_LOG_ERROR : level >= GGML_LOG_LEVEL_WARN ? ANDROID_LOG_WARN : ANDROID_LOG_INFO;
         __android_log_print(priority, LOG_TAG, "%s", message);
         append_native_trace(message);
