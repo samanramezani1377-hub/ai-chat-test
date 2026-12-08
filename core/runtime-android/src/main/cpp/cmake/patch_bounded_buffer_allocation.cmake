@@ -251,7 +251,7 @@ if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_BOUNDED_BUFFER_ALLOCATION_V1")
     ai_chat_replace_once(_webgpu
         [=[            GGML_ABORT("ggml_webgpu: Device error! Reason: %d, Message: %s\n", static_cast<int>(reason),
                        std::string(message).c_str());]=]
-        [=[            g_webgpu_device_error.store(true, std::memory_order_release);
+        [=[            g_webgpu_graph_error.store(true, std::memory_order_release);
             GGML_LOG_ERROR("ggml_webgpu: uncaptured device error (non-fatal diagnostic): reason=%d message=%s\n",
                            static_cast<int>(reason), std::string(message).c_str());]=]
         "record recoverable WebGPU device errors without aborting")
