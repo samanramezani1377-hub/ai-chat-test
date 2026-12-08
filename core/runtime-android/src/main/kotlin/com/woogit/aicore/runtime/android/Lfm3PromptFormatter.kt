@@ -5,8 +5,9 @@ import com.woogit.aicore.domain.ChatMessage
 /**
  * LFM3's official text chat template.
  *
- * LFM3 uses the LFM tokenizer BOS token and ChatML role markers. The assistant
- * generation prefix is an explicit thinking block, not the Qwen channel syntax.
+ * LFM3 uses the LFM tokenizer BOS token and ChatML role markers. Its GGUF sets
+ * tokenizer.ggml.add_bos_token=false, so BOS must be present in this rendered prompt.
+ * The assistant generation prefix is an explicit thinking block, not Qwen channels.
  * Tool results are carried in the model's <tool_response> wrapper.
  */
 internal object Lfm3PromptFormatter {
@@ -99,9 +100,7 @@ internal object Lfm3PromptFormatter {
         }
 
         val finalContent = if (content.contains(THINK_END)) {
-            content.substringAfterLast(THINK_END).trimStart()
-        } else if (content.contains(THINK_START)) {
-            content.substringBefore(THINK_START).trimEnd()
+            content.substringAfterLast(THINK_END).trim()
         } else {
             content
         }
