@@ -52,12 +52,25 @@ if (NOT _memory MATCHES "AI_CHAT_RECURRENT_MEMORY_ALLOCATION_V2")
         "            ggml_format_name(p, \"cache_ple_r_l%d\", i);\n            ai_chat_bytes_by_buft[buft] += ggml_nbytes(p);\n            ai_chat_tensors_by_buft[buft] += 1;"
         "account optional PLE recurrent tensor bytes")
 
-    if (_memory MATCHES "ggml_backend_alloc_ctx_tensors_from_buft")
-        ai_chat_replace_once(_memory
-            "    for (auto & [buft, ctx] : ctx_map) {\\n        ggml_backend_buffer_t buf = ggml_backend_alloc_ctx_tensors_from_buft(ctx.get(), buft);"
-            "    for (auto & [buft, ctx] : ctx_map) {\\n        const size_t ai_chat_expected_bytes = ai_chat_bytes_by_buft[buft];\\n        const size_t ai_chat_tensor_count = ai_chat_tensors_by_buft[buft];\\n        const auto ai_chat_alloc_started = std::chrono::steady_clock::now();\\n        LLAMA_LOG_INFO(\\\"AI_CHAT_RECURRENT_BUFFER_ALLOC_BEGIN buft=%s tensors=%zu expectedBytes=%zu\\\\n\\\", ggml_backend_buft_name(buft), ai_chat_tensor_count, ai_chat_expected_bytes);\\n        ggml_backend_buffer_t buf = ggml_backend_alloc_ctx_tensors_from_buft(ctx.get(), buft);"
-            "trace recurrent state buffer allocation before entering legacy backend allocator")
-        ai_chat_replace_once(_memory
+    ai_chat_replace_once(_memory
+[=[    for (auto & [buft, ctx] : ctx_map) {
+        ggml_backend_buffer_t buf = ctxs_bufs.emplace(std::move(ctx), buft, "rs cache");]=]
+[=[    for (auto & [buft, ctx] : ctx_map) {
+        const size_t ai_chat_expected_bytes = ai_chat_bytes_by_buft[buft];
+        const size_t ai_chat_tensor_count = ai_chat_tensors_by_buft[buft];
+        const auto ai_chat_alloc_started = std::chrono::steady_clock::now();
+        LLAMA_LOG_INFO("AI_CHAT_RECURRENT_BUFFER_ALLOC_BEGIN buft=%s tensors=%zu expectedBytes=%zu\\n", ggml_backend_buft_name(buft), ai_chat_tensor_count, ai_chat_expected_bytes);
+        ggml_backend_buffer_t buf = nullptr;
+        try {
+            buf = ctxs_bufs.emplace(std::move(ctx), buft, "rs cache");
+        } catch (const std::exception & error) {
+            LLAMA_LOG_ERROR("AI_CHAT_RECURRENT_BUFFER_ALLOC_FAILED buft=%s expectedBytes=%zu error=%s\\n", ggml_backend_buft_name(buft), ai_chat_expected_bytes, error.what());
+            throw;
+        }
+        LLAMA_LOG_INFO("AI_CHAT_RECURRENT_BUFFER_ALLOCATED buft=%s actualBytes=%zu expectedBytes=%zu tensors=%zu elapsedMs=%.3f\\n", ggml_backend_buft_name(buft), ggml_backend_buffer_get_size(buf), ai_chat_expected_bytes, ai_chat_tensor_count, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ai_chat_alloc_started).count());]=]
+        "instrument llama.cpp b11960 recurrent buffer collection allocation")
+
+    ai_chat_replace_once(_memory
             "        if (!buf) {\\n            throw std::runtime_error(\\\"failed to allocate buffer for rs cache\\\");\\n        }\\n        ggml_backend_buffer_clear(buf, 0);"
             "        if (!buf) {\\n            LLAMA_LOG_ERROR(\\\"AI_CHAT_RECURRENT_BUFFER_ALLOC_FAILED buft=%s tensors=%zu expectedBytes=%zu elapsedMs=%.3f\\\\n\\\", ggml_backend_buft_name(buft), ai_chat_tensor_count, ai_chat_expected_bytes, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ai_chat_alloc_started).count());\\n            throw std::runtime_error(\\\"failed to allocate buffer for rs cache\\\");\\n        }\\n        LLAMA_LOG_INFO(\\\"AI_CHAT_RECURRENT_BUFFER_ALLOCATED buft=%s actualBytes=%zu expectedBytes=%zu tensors=%zu elapsedMs=%.3f\\\\n\\\", ggml_backend_buft_name(buft), ggml_backend_buffer_get_size(buf), ai_chat_expected_bytes, ai_chat_tensor_count, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ai_chat_alloc_started).count());\\n        LLAMA_LOG_INFO(\\\"AI_CHAT_RECURRENT_BUFFER_CLEAR_BEGIN buft=%s bytes=%zu\\\\n\\\", ggml_backend_buft_name(buft), ggml_backend_buffer_get_size(buf));\\n        ggml_backend_buffer_clear(buf, 0);\\n        LLAMA_LOG_INFO(\\\"AI_CHAT_RECURRENT_BUFFER_CLEAR_END buft=%s success=1\\\\n\\\", ggml_backend_buft_name(buft));"
             "report legacy allocation failure and isolate buffer clear")
