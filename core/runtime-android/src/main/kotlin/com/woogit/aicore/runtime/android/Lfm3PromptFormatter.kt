@@ -24,6 +24,7 @@ internal object Lfm3PromptFormatter {
         val system = messages.firstOrNull()
             ?.takeIf { it.role == ChatMessage.Role.SYSTEM }
             ?: return ""
+        if (system.content.isEmpty()) return BOS
         return buildString {
             append(BOS)
             append(IM_START).append("system\n")
