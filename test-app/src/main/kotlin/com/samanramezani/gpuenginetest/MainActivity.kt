@@ -22,6 +22,7 @@ import android.widget.TextView
 import com.samanramezani.gpuengine.GpuEngineTestApi
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -94,6 +95,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
+        restorePreviousLog()
         appendLog("GPU_ENGINE_TEST_APP_STARTED")
         appendLog("device=${Build.MANUFACTURER} ${Build.MODEL}")
         appendLog("android_sdk=${Build.VERSION.SDK_INT}")
@@ -472,17 +474,38 @@ class MainActivity : Activity() {
             // compete with the main looper at normal thread priority.
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             val startedAt = System.nanoTime()
+            val watchdogRunning = AtomicBoolean(true)
+            val watchdog = thread(name = "gpu-engine-generation-watchdog", isDaemon = true) {
+                while (watchdogRunning.get()) {
+                    try {
+                        Thread.sleep(3000L)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                    if (watchdogRunning.get()) {
+                        val elapsed = (System.nanoTime() - startedAt) / 1_000_000L
+                        appendLog("GPU_GENERATION_HEARTBEAT elapsed_ms=$elapsed stage=native_generate_call_in_progress")
+                    }
+                }
+            }
             val result = runCatching {
                 val (formattedPrompt, promptFormat) = preparePromptForModel(prompt)
                 appendLog("GPU_PROMPT_FORMAT=$promptFormat")
-                GpuEngineTestApi.generate(
-                    formattedPrompt, maxTokens = maxTokens, temperature = 0f,
-                    topK = 1, topP = 1f, minP = 0f
-                ) { token -> enqueueGeneratedOutput(token) }
+                appendLog("GPU_NATIVE_GENERATE_CALL_BEGIN")
+                try {
+                    GpuEngineTestApi.generate(
+                        formattedPrompt, maxTokens = maxTokens, temperature = 0f,
+                        topK = 1, topP = 1f, minP = 0f
+                    ) { token -> enqueueGeneratedOutput(token) }
+                } finally {
+                    appendLog("GPU_NATIVE_GENERATE_CALL_RETURNED")
+                }
             }.getOrElse { error ->
                 appendLog("GPU_GENERATION_EXCEPTION=${error::class.java.name}:${error.message}")
                 -1
             }
+            watchdogRunning.set(false)
+            watchdog.interrupt()
             val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
             appendLog("GPU_GENERATION_RESULT=$result")
             appendLog("GPU_GENERATION_TIME_MS=$elapsedMs")
@@ -522,13 +545,44 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun restorePreviousLog() {
+        val file = File(filesDir, "gpu-engine-crash-recovery.log")
+        if (!file.isFile) return
+        val saved = runCatching { file.readText(Charsets.UTF_8) }.getOrDefault("")
+        synchronized(logBuffer) { logBuffer.append(saved) }
+        logView.setText(saved)
+        logView.setSelection(logView.text.length)
+        val lastGenerationStart = saved.lastIndexOf("GPU_GENERATION_BEGIN")
+        val lastGenerationResult = saved.lastIndexOf("GPU_GENERATION_RESULT=")
+        if (lastGenerationStart > lastGenerationResult) {
+            appendLog("RECOVERY_PREVIOUS_GENERATION_DID_NOT_RECORD_RESULT")
+            appendLog("RECOVERY_LAST_KNOWN_TRACE_IS_ABOVE")
+        }
+    }
+
     private fun appendLog(line: String) {
         synchronized(logBuffer) {
             logBuffer.append(line).append('\n')
+            // Persist each diagnostic event immediately. fd.sync() makes the
+            // latest marker survive an app crash or a forced device restart.
+            runCatching {
+                val file = File(filesDir, "gpu-engine-crash-recovery.log")
+                FileOutputStream(file, true).use { output ->
+                    output.write((line + "\n").toByteArray(Charsets.UTF_8))
+                    output.fd.sync()
+                }
+            }.onFailure {
+                logBuffer.append("PERSISTENT_LOG_WRITE_FAILED=").append(it.message).append('\n')
+            }
         }
-        runOnUiThread {
-            logView.setText(logBuffer.toString())
-            logView.setSelection(logView.text.length)
+        if (::logView.isInitialized) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    val content = synchronized(logBuffer) { logBuffer.toString() }
+                    logView.setText(content)
+                    logView.setSelection(logView.text.length)
+                }
+            }
         }
     }
 
