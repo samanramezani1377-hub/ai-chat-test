@@ -154,6 +154,7 @@ std::string describe_unsupported_gguf_structure(const GgufFileInfo& model,
 GpuInferenceSession::~GpuInferenceSession() { unload(); }
 
 void GpuInferenceSession::unload_locked() noexcept {
+    gpu_sampler_.reset();
     if (engine_) engine_->shutdown();
     context_ = ModelExecutionContext{};
     kv_cache_.reset();
