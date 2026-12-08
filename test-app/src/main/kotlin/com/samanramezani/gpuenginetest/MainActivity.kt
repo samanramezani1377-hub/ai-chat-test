@@ -554,7 +554,8 @@ class MainActivity : Activity() {
         logView.setSelection(logView.text.length)
         val lastGenerationStart = saved.lastIndexOf("GPU_GENERATION_BEGIN")
         val lastGenerationResult = saved.lastIndexOf("GPU_GENERATION_RESULT=")
-        if (lastGenerationStart > lastGenerationResult) {
+        val lastRecoveryMarker = saved.lastIndexOf("RECOVERY_PREVIOUS_GENERATION_DID_NOT_RECORD_RESULT")
+        if (lastGenerationStart > lastGenerationResult && lastRecoveryMarker < lastGenerationStart) {
             appendLog("RECOVERY_PREVIOUS_GENERATION_DID_NOT_RECORD_RESULT")
             appendLog("RECOVERY_LAST_KNOWN_TRACE_IS_ABOVE")
         }
