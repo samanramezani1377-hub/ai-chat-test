@@ -183,7 +183,7 @@ endif()
 
 # Pass 1 previously had only boundary markers. Trace each leaf/node and the
 # backend lookup so a fatal assertion can be tied to the exact tensor.
-file(READ "\${_backend_file}" _backend)
+file(READ "${_backend_file}" _backend)
 if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_PASS1_TENSOR_TRACE_V1")
     ai_chat_replace_once(_backend
         "    // pass 1: assign backends to ops with pre-allocated inputs"
@@ -206,7 +206,7 @@ if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_PASS1_TENSOR_TRACE_V1")
         "            *node_backend_id = ggml_backend_sched_backend_id_from_cur(sched, node);\n            GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS1_NODE_ASSIGNED index=%d backend=%d\\n\", i, *node_backend_id);"
         "trace node backend lookup result")
     string(APPEND _backend "\n// AI_CHAT_GRAPH_SPLIT_PASS1_TENSOR_TRACE_V1\n")
-    file(WRITE "\${_backend_file}" "\${_backend}")
+    file(WRITE "${_backend_file}" "${_backend}")
 endif()
 
 if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_CONTEXT_FAILURE_V1")
