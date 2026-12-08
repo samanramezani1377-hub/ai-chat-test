@@ -75,6 +75,10 @@ class GgufModelValidator(
         // MiniCPM5 official GGUF releases are available as Q4_K_M, Q8_0 and F16.
         // Keep Q4_K_M/Q5/Q6 available for future llama.cpp-compatible models too.
         private val DEFAULT_QUANTIZATIONS = setOf(
+            // LiquidAI's LFM3 QAD checkpoint is distributed as standard GGUF Q4_0.
+            // Keep Q4_0 enabled alongside K-quants; the model architecture/runtime
+            // determines whether a given file can actually be loaded.
+            Quantization.Q4_0,
             Quantization.Q4_K_S,
             Quantization.Q4_K_M,
             Quantization.Q5_K_S,
