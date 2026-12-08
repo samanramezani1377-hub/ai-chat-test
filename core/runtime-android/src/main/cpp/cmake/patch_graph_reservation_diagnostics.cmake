@@ -126,7 +126,7 @@ endif()
 
 # Add phase-level and last-node diagnostics inside the pinned scheduler split routine.
 # These markers are deliberately emitted before potentially aborting GGML operations.
-file(READ "\${_backend_file}" _backend)
+file(READ "${_backend_file}" _backend)
 if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_PHASE_TRACE_V1")
     ai_chat_replace_once(_backend
         "    // pass 1: assign backends to ops with pre-allocated inputs"
@@ -177,7 +177,7 @@ if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_PHASE_TRACE_V1")
         "        sched->splits[i].graph.uid = ggml_graph_next_uid();\n    }\n    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_FINALIZE_END graphNodes=%d graphLeafs=%d splits=%d graphSize=%d\\n\", sched->graph.n_nodes, sched->graph.n_leafs, sched->n_splits, sched->graph_size);\n}"
         "mark split graph finalization completion")
     string(APPEND _backend "\n// AI_CHAT_GRAPH_SPLIT_PHASE_TRACE_V1\n")
-    file(WRITE "\${_backend_file}" "\${_backend}")
+    file(WRITE "${_backend_file}" "${_backend}")
 endif()
 
 if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_CONTEXT_FAILURE_V1")
