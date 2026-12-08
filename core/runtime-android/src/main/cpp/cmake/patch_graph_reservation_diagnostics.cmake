@@ -282,7 +282,7 @@ message(STATUS "AI Chat: staged graph split/reservation and WebGPU buffer diagno
 
 # Capture the exact pre-allocated tensor buffer/backend compatibility matrix
 # immediately before the upstream scheduler aborts on an unsupported buffer.
-file(READ "\${_backend_file}" _backend)
+file(READ "${_backend_file}" _backend)
 if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_BUFFER_COMPAT_DIAGNOSTICS_V1")
     set(_buffer_abort_anchor [=[
         GGML_ABORT("pre-allocated tensor (%s) in a buffer (%s) that cannot run the operation (%s)", tensor->name, ggml_backend_buffer_name(buffer), ggml_op_name(tensor->op));
@@ -322,11 +322,11 @@ if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_BUFFER_COMPAT_DIAGNOSTICS_V1")
         }
         GGML_ABORT("pre-allocated tensor (%s) in a buffer (%s) that cannot run the operation (%s)", tensor->name, ggml_backend_buffer_name(buffer), ggml_op_name(tensor->op));
 ]=])
-    string(FIND "\${_backend}" "\${_buffer_abort_anchor}" _buffer_abort_pos)
+    string(FIND "${_backend}" "${_buffer_abort_anchor}" _buffer_abort_pos)
     if (_buffer_abort_pos LESS 0)
         message(FATAL_ERROR "AI Chat graph diagnostics: pre-allocated tensor abort anchor not found in pinned ggml-backend.cpp")
     endif()
-    string(REPLACE "\${_buffer_abort_anchor}" "\${_buffer_abort_replacement}" _backend "\${_backend}")
+    string(REPLACE "${_buffer_abort_anchor}" "${_buffer_abort_replacement}" _backend "${_backend}")
     string(APPEND _backend "\n// AI_CHAT_GRAPH_SPLIT_BUFFER_COMPAT_DIAGNOSTICS_V1\n")
-    file(WRITE "\${_backend_file}" "\${_backend}")
+    file(WRITE "${_backend_file}" "${_backend}")
 endif()
