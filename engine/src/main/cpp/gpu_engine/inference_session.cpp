@@ -155,6 +155,7 @@ GpuInferenceSession::~GpuInferenceSession() { unload(); }
 
 void GpuInferenceSession::unload_locked() noexcept {
     gpu_sampler_.reset();
+    gpu_sampler_attempted_ = false;
     if (engine_) engine_->shutdown();
     context_ = ModelExecutionContext{};
     kv_cache_.reset();
@@ -1033,7 +1034,8 @@ Status GpuInferenceSession::sample_last_token_gpu(int32_t& token_id) {
     const uint64_t row_offset = (shape[0] - 1) * row_bytes;
     if (tensor.byte_offset() > UINT64_MAX - row_offset)
         return {StatusCode::InvalidArgument, "GPU sampler logits byte offset overflowed"};
-    if (!gpu_sampler_) {
+    if (!gpu_sampler_attempted_) {
+        gpu_sampler_attempted_ = true;
         gpu_sampler_ = std::make_unique<GpuGreedySampler>();
         Status init = gpu_sampler_->initialize(*engine_->active_backend());
         if (!init.ok()) {
@@ -1041,6 +1043,8 @@ Status GpuInferenceSession::sample_last_token_gpu(int32_t& token_id) {
             return init;
         }
     }
+    if (!gpu_sampler_)
+        return {StatusCode::Unsupported, "GPU sampler self-test previously failed for this backend"};
     return gpu_sampler_->sample(tensor.buffer(), tensor.byte_offset() + row_offset,
                                 static_cast<uint32_t>(shape[1]), token_id);
 }
