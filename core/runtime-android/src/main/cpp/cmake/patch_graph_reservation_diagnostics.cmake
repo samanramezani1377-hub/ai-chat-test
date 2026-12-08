@@ -278,3 +278,55 @@ if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_BUFFER_DIAGNOSTICS_V2")
 endif()
 
 message(STATUS "AI Chat: staged graph split/reservation and WebGPU buffer diagnostics enabled")
+
+
+# Capture the exact pre-allocated tensor buffer/backend compatibility matrix
+# immediately before the upstream scheduler aborts on an unsupported buffer.
+file(READ "\${_backend_file}" _backend)
+if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_BUFFER_COMPAT_DIAGNOSTICS_V1")
+    set(_buffer_abort_anchor [=[
+        GGML_ABORT("pre-allocated tensor (%s) in a buffer (%s) that cannot run the operation (%s)", tensor->name, ggml_backend_buffer_name(buffer), ggml_op_name(tensor->op));
+]=])
+    set(_buffer_abort_replacement [=[
+        // AI_CHAT_GRAPH_SPLIT_BUFFER_COMPAT_DIAGNOSTICS_V1
+        GGML_LOG_ERROR("AI_CHAT_GRAPH_SPLIT_BUFFER_INCOMPATIBLE tensor=%s op=%s opId=%d buffer=%s buft=%s usage=%d bytes=%zu viewSrc=%s backends=%d\n",
+            tensor->name, ggml_op_name(tensor->op), (int) tensor->op,
+            ggml_backend_buffer_name(buffer),
+            ggml_backend_buft_name(ggml_backend_buffer_get_type(buffer)),
+            (int) ggml_backend_buffer_get_usage(buffer),
+            ggml_backend_buffer_get_size(buffer),
+            tensor->view_src != NULL ? tensor->view_src->name : "<none>",
+            sched->n_backends);
+        for (int ai_chat_b = 0; ai_chat_b < sched->n_backends; ++ai_chat_b) {
+            const bool ai_chat_supports_buft =
+                ggml_backend_supports_buft(sched->backends[ai_chat_b], buffer->buft);
+            const bool ai_chat_supports_op =
+                ggml_backend_supports_op(sched->backends[ai_chat_b], tensor);
+            GGML_LOG_ERROR("AI_CHAT_GRAPH_SPLIT_BUFFER_BACKEND index=%d name=%s buftSupported=%d opSupported=%d priority=%s\n",
+                ai_chat_b, ggml_backend_name(sched->backends[ai_chat_b]),
+                ai_chat_supports_buft ? 1 : 0, ai_chat_supports_op ? 1 : 0,
+                ai_chat_b == sched->n_backends - 1 ? "last" : "higher");
+        }
+        for (int ai_chat_src_i = 0; ai_chat_src_i < GGML_MAX_SRC; ++ai_chat_src_i) {
+            const struct ggml_tensor * ai_chat_src = tensor->src[ai_chat_src_i];
+            if (ai_chat_src == NULL) {
+                continue;
+            }
+            ggml_backend_buffer_t ai_chat_src_buffer =
+                ai_chat_src->view_src ? ai_chat_src->view_src->buffer : ai_chat_src->buffer;
+            GGML_LOG_ERROR("AI_CHAT_GRAPH_SPLIT_BUFFER_SOURCE index=%d name=%s op=%s buffer=%s buft=%s bytes=%zu\n",
+                ai_chat_src_i, ai_chat_src->name, ggml_op_name(ai_chat_src->op),
+                ai_chat_src_buffer != NULL ? ggml_backend_buffer_name(ai_chat_src_buffer) : "<none>",
+                ai_chat_src_buffer != NULL ? ggml_backend_buft_name(ggml_backend_buffer_get_type(ai_chat_src_buffer)) : "<none>",
+                ggml_nbytes(ai_chat_src));
+        }
+        GGML_ABORT("pre-allocated tensor (%s) in a buffer (%s) that cannot run the operation (%s)", tensor->name, ggml_backend_buffer_name(buffer), ggml_op_name(tensor->op));
+]=])
+    string(FIND "\${_backend}" "\${_buffer_abort_anchor}" _buffer_abort_pos)
+    if (_buffer_abort_pos LESS 0)
+        message(FATAL_ERROR "AI Chat graph diagnostics: pre-allocated tensor abort anchor not found in pinned ggml-backend.cpp")
+    endif()
+    string(REPLACE "\${_buffer_abort_anchor}" "\${_buffer_abort_replacement}" _backend "\${_backend}")
+    string(APPEND _backend "\n// AI_CHAT_GRAPH_SPLIT_BUFFER_COMPAT_DIAGNOSTICS_V1\n")
+    file(WRITE "\${_backend_file}" "\${_backend}")
+endif()
