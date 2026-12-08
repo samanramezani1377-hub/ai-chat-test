@@ -86,7 +86,7 @@ endif()
 if (NOT _memory MATCHES "AI_CHAT_RECURRENT_MEMORY_ALLOCATION_V3") 
     ai_chat_replace_once(_memory
         "        const uint32_t n_rows = mem_size * (1 + n_rs_seq);"
-        "        const uint64_t ai_chat_rows_wide = static_cast<uint64_t>(mem_size) * (1ULL + static_cast<uint64_t>(n_rs_seq));\n        if (ai_chat_rows_wide > std::numeric_limits<uint32_t>::max()) {\n            LLAMA_LOG_ERROR(\\"AI_CHAT_RECURRENT_MEMORY_INVALID rows=%llu maxRows=%u\\n\\", static_cast<unsigned long long>(ai_chat_rows_wide), std::numeric_limits<uint32_t>::max());\n            throw std::runtime_error(\\"recurrent state row count overflow\\");\n        }\n        const uint32_t n_rows = static_cast<uint32_t>(ai_chat_rows_wide);"
+        "        const uint64_t ai_chat_rows_wide = static_cast<uint64_t>(mem_size) * (1ULL + static_cast<uint64_t>(n_rs_seq));\n        if (ai_chat_rows_wide > std::numeric_limits<uint32_t>::max()) {\n            LLAMA_LOG_ERROR(\"AI_CHAT_RECURRENT_MEMORY_INVALID rows=%llu maxRows=%u\\n\", static_cast<unsigned long long>(ai_chat_rows_wide), std::numeric_limits<uint32_t>::max());\n            throw std::runtime_error(\"recurrent state row count overflow\");\n        }\n        const uint32_t n_rows = static_cast<uint32_t>(ai_chat_rows_wide);"
         "reject recurrent row-count overflow before tensor creation")
     ai_chat_replace_once(_memory
         "        ggml_tensor * s = ggml_new_tensor_2d(ctx, type_s, hparams.n_embd_s(), n_rows);\n        ggml_format_name(r, \"cache_r_l%d\", i);"
@@ -98,7 +98,7 @@ if (NOT _memory MATCHES "AI_CHAT_RECURRENT_MEMORY_ALLOCATION_V3")
         "check optional PLE state tensor handle")
     ai_chat_replace_once(_memory
         "            ggml_context * ctx = ggml_init(params);\n            if (!ctx) {\n                return nullptr;\n            }"
-        "            ggml_context * ctx = ggml_init(params);\n            if (!ctx) {\n                LLAMA_LOG_ERROR(\\"AI_CHAT_RECURRENT_CONTEXT_CREATE_FAILED buft=%s metadataBytes=%zu\\n\\", ggml_backend_buft_name(buft), params.mem_size);\n                return nullptr;\n            }"
+        "            ggml_context * ctx = ggml_init(params);\n            if (!ctx) {\n                LLAMA_LOG_ERROR(\"AI_CHAT_RECURRENT_CONTEXT_CREATE_FAILED buft=%s metadataBytes=%zu\\n\", ggml_backend_buft_name(buft), params.mem_size);\n                return nullptr;\n            }"
         "report recurrent metadata context allocation failure")
     string(APPEND _memory "\n// AI_CHAT_RECURRENT_MEMORY_ALLOCATION_V3\n")
     file(WRITE "${_memory_file}" "${_memory}")
