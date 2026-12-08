@@ -67,10 +67,10 @@ class GgufModelValidator(
     companion object {
         private val SUPPORTED_GGUF_VERSIONS = setOf(1, 2, 3)
 
-        // Qwen3/Qwen3.5 and LFM2 are implemented by the pinned llama.cpp runtime.
+        // Qwen3/Qwen3.5, LFM2 and LFM3 are implemented by the pinned llama.cpp runtime.
         // MiniCPM5 uses standard general.architecture = "llama" and is allow-listed
         // separately by model name above.
-        private val DEFAULT_ARCHITECTURES = setOf("qwen3", "qwen35", "lfm2")
+        private val DEFAULT_ARCHITECTURES = setOf("qwen3", "qwen35", "lfm2", "lfm3")
 
         // MiniCPM5 official GGUF releases are available as Q4_K_M, Q8_0 and F16.
         // Keep Q4_K_M/Q5/Q6 available for future llama.cpp-compatible models too.
