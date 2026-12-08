@@ -17,15 +17,18 @@ struct Result { token: atomic<u32> };
 @group(0) @binding(1) var<storage, read_write> result: array<u32>;
 var<workgroup> partial_values: array<f32, 64>;
 var<workgroup> partial_ids: array<u32, 64>;
+var<workgroup> partial_invalid: array<u32, 64>;
 @compute @workgroup_size(64)
 fn main(@builtin(local_invocation_index) lane: u32) {
     var best_value = -3.402823466e+38;
     var best_id = 0xffffffffu;
     let count = arrayLength(&logits.values);
+    var invalid = 0u;
     var index = lane;
     loop {
         if (index >= count) { break; }
         let value = logits.values[index];
+        if (!isFinite(value)) { invalid = 1u; }
         if (value > best_value || (value == best_value && index < best_id)) {
             best_value = value;
             best_id = index;
@@ -34,6 +37,7 @@ fn main(@builtin(local_invocation_index) lane: u32) {
     }
     partial_values[lane] = best_value;
     partial_ids[lane] = best_id;
+    partial_invalid[lane] = invalid;
     workgroupBarrier();
     var stride = 32u;
     loop {
@@ -41,6 +45,7 @@ fn main(@builtin(local_invocation_index) lane: u32) {
         if (lane < stride) {
             let other_value = partial_values[lane + stride];
             let other_id = partial_ids[lane + stride];
+            partial_invalid[lane] = partial_invalid[lane] | partial_invalid[lane + stride];
             if (other_value > partial_values[lane] ||
                 (other_value == partial_values[lane] && other_id < partial_ids[lane])) {
                 partial_values[lane] = other_value;
@@ -50,7 +55,7 @@ fn main(@builtin(local_invocation_index) lane: u32) {
         workgroupBarrier();
         stride = stride / 2u;
     }
-    if (lane == 0u) { result[0] = partial_ids[0]; }
+    if (lane == 0u) { result[0] = select(partial_ids[0], 0xffffffffu, partial_invalid[0] != 0u); }
 }
 )";
 }
@@ -61,13 +66,16 @@ layout(std430, binding = 0) readonly buffer LogitsBuffer { float values[]; } log
 layout(std430, binding = 1) writeonly buffer ResultBuffer { uint token_id[]; } result;
 shared float partial_values[64];
 shared uint partial_ids[64];
+shared uint partial_invalid[64];
 void main() {
     uint lane = gl_LocalInvocationID.x;
     float best_value = -3.402823466e+38;
     uint best_id = 0xffffffffu;
+    uint invalid = 0u;
     uint count = uint(logits.values.length());
     for (uint index = lane; index < count; index += 64u) {
         float value = logits.values[index];
+        if (isnan(value) || isinf(value)) invalid = 1u;
         if (value > best_value || (value == best_value && index < best_id)) {
             best_value = value;
             best_id = index;
@@ -75,11 +83,13 @@ void main() {
     }
     partial_values[lane] = best_value;
     partial_ids[lane] = best_id;
+    partial_invalid[lane] = invalid;
     barrier();
     for (uint stride = 32u; stride > 0u; stride >>= 1u) {
         if (lane < stride) {
             float other_value = partial_values[lane + stride];
             uint other_id = partial_ids[lane + stride];
+            partial_invalid[lane] |= partial_invalid[lane + stride];
             if (other_value > partial_values[lane] ||
                 (other_value == partial_values[lane] && other_id < partial_ids[lane])) {
                 partial_values[lane] = other_value;
@@ -88,7 +98,7 @@ void main() {
         }
         barrier();
     }
-    if (lane == 0u) result.token_id[0] = partial_ids[0];
+    if (lane == 0u) result.token_id[0] = partial_invalid[0] != 0u ? 0xffffffffu : partial_ids[0];
 }
 )";
 }
@@ -196,6 +206,8 @@ Status GpuGreedySampler::dispatch(const std::shared_ptr<Buffer>& logits,
     if (!status.ok()) return status;
     ++dispatch_count_;
     readback_bytes_ += sizeof(token_id);
+    if (token_id == UINT32_MAX)
+        return {StatusCode::NumericalFailure, "GPU sampler detected non-finite logits"};
     if (token_id >= vocabulary_size)
         return {StatusCode::NumericalFailure, "GPU sampler returned a token outside the vocabulary"};
     return Status::success();
