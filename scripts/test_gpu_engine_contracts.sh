@@ -7,6 +7,16 @@ TEST="$ROOT/engine/src/test/cpp/gpu_engine_contract_test.cpp"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+# Sampling may read the final logits row directly from a device buffer only
+# when its tensor view is genuinely contiguous. Keep CPU readback and GPU
+# sampling guarded identically so strided views cannot be misinterpreted.
+SESSION="$ROOT/engine/src/main/cpp/gpu_engine/inference_session.cpp"
+if [[ "$(grep -Fc 'tensor.descriptor().layout != TensorLayout::Contiguous' "$SESSION")" -ne 2 ]] ||
+   [[ "$(grep -Fc '!tensor.buffer()' "$SESSION")" -ne 2 ]]; then
+  echo "CPU/GPU logits sampling must reject missing buffers and non-contiguous tensor views." >&2
+  exit 1
+fi
+
 # "sample" is a reserved GLSL ES interpolation qualifier on mobile drivers.
 # Guard the embedded SSMConv1D shaders against reintroducing that identifier.
 if grep -Eq '\bsample\b' "$ENGINE/hybrid_state_operators.cpp"; then
