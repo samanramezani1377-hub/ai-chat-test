@@ -50,7 +50,7 @@ internal object Lfm3PromptFormatter {
                 }
             }
 
-            for (index in startIndex until messages.size) {
+            val lastUserIndex = messages.indexOfLast { it.role == ChatMessage.Role.USER }\n            for (index in startIndex until messages.size) {
                 val message = messages[index]
                 when (message.role) {
                     ChatMessage.Role.SYSTEM -> {
@@ -72,7 +72,7 @@ internal object Lfm3PromptFormatter {
                     }
                     ChatMessage.Role.ASSISTANT -> {
                         append(IM_START).append("assistant\n")
-                        appendAssistantMessage(message.content, enableThinking)
+                        appendAssistantMessage(message.content, preserveThinking = index > lastUserIndex)
                         append(IM_END).append('\n')
                     }
                 }
@@ -87,13 +87,11 @@ internal object Lfm3PromptFormatter {
         }
     }
 
-    private fun StringBuilder.appendAssistantMessage(content: String, enableThinking: Boolean) {
-        if (enableThinking) {
+    private fun StringBuilder.appendAssistantMessage(content: String, preserveThinking: Boolean) {
+        if (preserveThinking) {
             if (content.contains(THINK_END)) {
                 append(content)
             } else {
-                // The official template emits an empty thinking block when no
-                // reasoning field is supplied, then the assistant's visible content.
                 append(THINK_START).append(THINK_END)
                 append(content)
             }
