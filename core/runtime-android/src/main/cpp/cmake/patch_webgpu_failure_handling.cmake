@@ -154,17 +154,12 @@ if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_SUBMIT_GUARD_V2")
     string(APPEND _webgpu "\n// AI_CHAT_WEBGPU_SUBMIT_GUARD_V2\n")
 endif()
 
-# The bounded-allocation patch installs both Dawn callbacks first. It also
-# sets g_webgpu_device_error before logging DeviceLost, and converts uncaptured
-# errors into recoverable graph errors. Only rename the existing DeviceLost log.
+# The bounded-allocation patch installs and instruments both Dawn callbacks.
+# Do not rewrite the DeviceLost log here: its callback body is already changed
+# by patch_bounded_buffer_allocation.cmake, and whitespace differs by upstream revision.
 if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_NONFATAL_CALLBACKS_V2")
-    if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_DEVICE_LOST reason=")
-        ai_chat_replace_once(_webgpu
-        [=[            GGML_LOG_ERROR("ggml_webgpu: Device lost! Reason: %d, Message: %s\n", static_cast<int>(reason),
-                           std::string(message).c_str());]=]
-        [=[            GGML_LOG_ERROR("AI_CHAT_WEBGPU_DEVICE_LOST reason=%d message=%s\n", static_cast<int>(reason),
-                           std::string(message).c_str());]=]
-        "identify terminal device loss in diagnostics")
+    if (NOT _webgpu MATCHES "g_webgpu_device_error\\.store\\(true")
+        message(FATAL_ERROR "AI Chat WebGPU failure handling: bounded-allocation callback instrumentation is missing")
     endif()
     string(APPEND _webgpu "\n// AI_CHAT_WEBGPU_NONFATAL_CALLBACKS_V2\n")
 endif()
