@@ -1014,6 +1014,36 @@ Status GpuInferenceSession::read_last_token_logits(std::vector<float>& logits) {
     return engine_->active_backend()->readback(tensor.buffer(), offset, logits.data(), row_bytes);
 }
 
+Status GpuInferenceSession::sample_last_token_gpu(int32_t& token_id) {
+    token_id = -1;
+    if (!engine_ || !engine_->active_backend())
+        return {StatusCode::NotReady, "GPU backend is unavailable for GPU sampling"};
+    const auto found = context_.tensors.find("logits");
+    if (found == context_.tensors.end())
+        return {StatusCode::NotReady, "Model plan did not retain a logits output tensor"};
+    const Tensor& tensor = found->second;
+    const auto& shape = tensor.descriptor().shape;
+    if (tensor.descriptor().data_type != DataType::F32 || shape.size() != 2 ||
+        shape[0] == 0 || shape[1] != plan_.vocabulary_size || shape[1] > UINT32_MAX)
+        return {StatusCode::Unsupported, "GPU sampling requires contiguous F32 [tokens,vocabulary] logits"};
+    const uint64_t row_bytes = shape[1] * sizeof(float);
+    if (shape[0] - 1 > UINT64_MAX / row_bytes)
+        return {StatusCode::InvalidArgument, "GPU sampler logits row offset overflowed"};
+    const uint64_t row_offset = (shape[0] - 1) * row_bytes;
+    if (tensor.byte_offset() > UINT64_MAX - row_offset)
+        return {StatusCode::InvalidArgument, "GPU sampler logits byte offset overflowed"};
+    if (!gpu_sampler_) {
+        gpu_sampler_ = std::make_unique<GpuGreedySampler>();
+        Status init = gpu_sampler_->initialize(*engine_->active_backend());
+        if (!init.ok()) {
+            gpu_sampler_.reset();
+            return init;
+        }
+    }
+    return gpu_sampler_->sample(tensor.buffer(), tensor.byte_offset() + row_offset,
+                                static_cast<uint32_t>(shape[1]), token_id);
+}
+
 Status GpuInferenceSession::update_memory_budget(uint64_t allocation_cap_bytes) {
     if (allocation_cap_bytes == 0)
         return {StatusCode::InvalidArgument, "GPU engine allocation cap must be non-zero"};
@@ -1184,20 +1214,9 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
     }
 
     std::vector<float> logits;
-    const auto prefill_readback_started = std::chrono::steady_clock::now();
-    status = read_last_token_logits(logits);
-    const auto prefill_readback_finished = std::chrono::steady_clock::now();
-    last_prefill_readback_ms_ = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-        prefill_readback_finished - prefill_readback_started).count());
-    last_prefill_readback_timing_valid_ = status.ok();
-    if (!status.ok()) {
-        last_generation_stage_ = "prefill_logits_readback_failed";
-        last_error_ = "Prefill logits readback failed: " + status.message;
-        return status;
-    }
+    last_prefill_readback_ms_ = 0;
+    last_prefill_readback_timing_valid_ = false;
     last_generation_stage_ = "first_token_sampling";
-    last_first_step_top_logits_ = summarize_top_logits(logits);
-
     Sampler sampler(sampling);
     std::vector<int32_t> history;
     history.reserve(prompt_tokens.size() + max_new_tokens);
@@ -1219,7 +1238,35 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
         if (cancelled_.load(std::memory_order_relaxed))
             return {StatusCode::Cancelled, "GPU generation was cancelled"};
         int32_t sampled = -1;
-        status = sampler.sample(logits, history, sampled);
+        const bool gpu_greedy_eligible =
+            (sampling.temperature == 0.0f || sampling.top_k == 1) &&
+            sampling.repetition_penalty == 1.0f;
+        const auto sampling_started = std::chrono::steady_clock::now();
+        if (gpu_greedy_eligible) {
+            status = sample_last_token_gpu(sampled);
+            if (!status.ok()) {
+                // A failed/unavailable GPU sampler is never allowed to corrupt
+                // generation. Fall back to the existing CPU reference path.
+                status = read_last_token_logits(logits);
+                if (status.ok()) {
+                    last_first_step_top_logits_ = summarize_top_logits(logits);
+                    status = sampler.sample(logits, history, sampled);
+                }
+            } else if (index == 0) {
+                last_first_step_top_logits_ = "gpu_greedy_sampler";
+            }
+        } else {
+            status = read_last_token_logits(logits);
+            if (status.ok()) {
+                if (index == 0) last_first_step_top_logits_ = summarize_top_logits(logits);
+                status = sampler.sample(logits, history, sampled);
+            }
+        }
+        const auto sampling_finished = std::chrono::steady_clock::now();
+        if (index != 0) {
+            decode_compute_elapsed += std::chrono::duration_cast<std::chrono::nanoseconds>(
+                sampling_finished - sampling_started);
+        }
         if (!status.ok() || sampled < 0 ||
             static_cast<uint64_t>(sampled) >= plan_.vocabulary_size) {
             last_generation_stage_ = "sampling_failed";
@@ -1276,19 +1323,11 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
             last_error_ = "Decode dispatch failed: " + status.message;
             return status;
         }
-        status = read_last_token_logits(logits);
-        const auto decode_readback_finished = std::chrono::steady_clock::now();
-        if (!status.ok()) {
-            last_decode_ms_ = static_cast<uint64_t>(
-                std::chrono::duration_cast<std::chrono::milliseconds>(decode_compute_elapsed +
-                    std::chrono::duration_cast<std::chrono::nanoseconds>(
-                        std::chrono::steady_clock::now() - decode_dispatch_started)).count());
-            last_generation_stage_ = "decode_logits_readback_failed";
-            last_error_ = "Decode logits readback failed: " + status.message;
-            return status;
-        }
+        // Keep logits resident on the backend. The next iteration either
+        // samples the token ID on GPU or explicitly uses the CPU fallback.
+        logits.clear();
         decode_compute_elapsed += std::chrono::duration_cast<std::chrono::nanoseconds>(
-            decode_readback_finished - decode_dispatch_started);
+            std::chrono::steady_clock::now() - decode_dispatch_started);
     }
 
     last_decode_ms_ = static_cast<uint64_t>(
