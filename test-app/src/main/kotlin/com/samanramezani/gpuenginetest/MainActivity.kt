@@ -467,6 +467,10 @@ class MainActivity : Activity() {
         appendLog("requested_max_output_tokens=$maxTokens")
         statusView.text = "Generating on GPU…"
         thread(name = "gpu-engine-generation") {
+            // Keep CPU-side tokenization, graph scheduling and driver submission
+            // below Android's interactive threads. A large GPU prefill must not
+            // compete with the main looper at normal thread priority.
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             val startedAt = System.nanoTime()
             val result = runCatching {
                 val (formattedPrompt, promptFormat) = preparePromptForModel(prompt)
