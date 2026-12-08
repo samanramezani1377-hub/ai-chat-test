@@ -155,6 +155,7 @@ if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_SUBMIT_GUARD_V2")
 endif()
 
 # The bounded-allocation patch installs and instruments both Dawn callbacks.
+# AI_CHAT_WEBGPU_UNCAPTURED_ERROR: patch_bounded_buffer_allocation.cmake replaces GGML_ABORT with a recoverable graph-error log.
 # Do not rewrite the DeviceLost log here: its callback body is already changed
 # by patch_bounded_buffer_allocation.cmake, and whitespace differs by upstream revision.
 if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_NONFATAL_CALLBACKS_V2")
