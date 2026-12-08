@@ -10,6 +10,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.widget.Button
@@ -21,6 +23,7 @@ import com.samanramezani.gpuengine.GpuEngineTestApi
 import java.io.File
 import java.io.FileInputStream
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
@@ -33,6 +36,10 @@ class MainActivity : Activity() {
     private lateinit var maxTokensInput: EditText
     private lateinit var generatedOutput: TextView
     private val logBuffer = StringBuilder()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val outputLock = Any()
+    private val pendingOutput = StringBuilder()
+    private val outputFlushScheduled = AtomicBoolean(false)
     private val requestImportModel = 4101
     private val contextLength = 2048
 
@@ -416,6 +423,32 @@ class MainActivity : Activity() {
         }
     }
 
+    // Native inference calls back once per decoded text fragment. Posting one UI
+    // runnable per fragment can flood the main looper on fast/high-token runs.
+    // Coalesce fragments and render them at a bounded cadence instead.
+    private fun enqueueGeneratedOutput(text: String) {
+        synchronized(outputLock) { pendingOutput.append(text) }
+        scheduleOutputFlush()
+    }
+
+    private fun scheduleOutputFlush() {
+        if (outputFlushScheduled.compareAndSet(false, true)) {
+            mainHandler.postDelayed({ flushGeneratedOutput() }, 50L)
+        }
+    }
+
+    private fun flushGeneratedOutput() {
+        val chunk = synchronized(outputLock) {
+            pendingOutput.toString().also { pendingOutput.setLength(0) }
+        }
+        if (chunk.isNotEmpty() && !isFinishing && !isDestroyed) {
+            generatedOutput.append(chunk)
+        }
+        outputFlushScheduled.set(false)
+        val hasPending = synchronized(outputLock) { pendingOutput.isNotEmpty() }
+        if (hasPending) scheduleOutputFlush()
+    }
+
     private fun generateText() {
         val prompt = promptInput.text.toString().trim()
         if (prompt.isEmpty()) {
@@ -429,27 +462,41 @@ class MainActivity : Activity() {
         }
         generateButton.isEnabled = false
         generatedOutput.text = ""
+        synchronized(outputLock) { pendingOutput.setLength(0) }
         appendLog("GPU_GENERATION_BEGIN")
         appendLog("requested_max_output_tokens=$maxTokens")
+        statusView.text = "Generating on GPU…"
         thread(name = "gpu-engine-generation") {
-            val (formattedPrompt, promptFormat) = preparePromptForModel(prompt)
-            appendLog("GPU_PROMPT_FORMAT=$promptFormat")
             val startedAt = System.nanoTime()
-            val result = GpuEngineTestApi.generate(
-                formattedPrompt, maxTokens = maxTokens, temperature = 0f,
-                topK = 1, topP = 1f, minP = 0f
-            ) { token ->
-                runOnUiThread { generatedOutput.append(token) }
+            val result = runCatching {
+                val (formattedPrompt, promptFormat) = preparePromptForModel(prompt)
+                appendLog("GPU_PROMPT_FORMAT=$promptFormat")
+                GpuEngineTestApi.generate(
+                    formattedPrompt, maxTokens = maxTokens, temperature = 0f,
+                    topK = 1, topP = 1f, minP = 0f
+                ) { token -> enqueueGeneratedOutput(token) }
+            }.getOrElse { error ->
+                appendLog("GPU_GENERATION_EXCEPTION=${error::class.java.name}:${error.message}")
+                -1
             }
             val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
             appendLog("GPU_GENERATION_RESULT=$result")
             appendLog("GPU_GENERATION_TIME_MS=$elapsedMs")
             appendLog(GpuEngineTestApi.diagnostics())
             runOnUiThread {
+                flushGeneratedOutput()
                 statusView.text = if (result == 0) "GPU generation completed" else "GPU generation failed (code $result)"
                 generateButton.isEnabled = true
             }
         }
+    }
+
+    override fun onDestroy() {
+        // Stop native work before this Activity's callback target is discarded.
+        GpuEngineTestApi.stop()
+        mainHandler.removeCallbacksAndMessages(null)
+        synchronized(outputLock) { pendingOutput.setLength(0) }
+        super.onDestroy()
     }
 
     private fun queryDisplayName(uri: Uri): String? {
