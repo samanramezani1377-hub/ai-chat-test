@@ -131,7 +131,7 @@ endif()
 # Upgrade previously patched .cxx trees that still contain the old unbounded final chunk.
 file(READ "${_alloc_file}" _alloc)
 if (NOT _alloc MATCHES "AI_CHAT_BOUNDED_VBUFFER_ALLOCATOR_V2")
-    if (_alloc MATCHES "SIZE_MAX/2")
+    if (_alloc MATCHES "chunk->free_blocks\\[0\\]\\.size = SIZE_MAX/2;")
         ai_chat_replace_once(_alloc
             [=[    struct tallocr_chunk * chunk = calloc(1, sizeof(struct tallocr_chunk));
     chunk->n_free_blocks = 1;
