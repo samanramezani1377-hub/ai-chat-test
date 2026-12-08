@@ -13,7 +13,7 @@ include("${AI_CHAT_NATIVE_CMAKE_DIR}/cmake/AIChatPatchHelpers.cmake")
 include(FetchContent)
 set(LLAMA_CPP_TAG "8642541b255bfb5dc39cd351a178be09013a55d6" CACHE STRING "Pinned llama.cpp b11960 with LFM3/Qwen3.x/OpenCL/WebGPU/Q6_K support")
 set(FETCHCONTENT_QUIET OFF)
-set(FETCHCONTENT_BASE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../.cxx/fetch-content" CACHE PATH "Stable FetchContent base directory")
+set(FETCHCONTENT_BASE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../.cxx/fetch-content-b11960" CACHE PATH "Versioned FetchContent base directory for llama.cpp b11960" FORCE)
 set(FETCHCONTENT_UPDATES_DISCONNECTED ON CACHE BOOL "Do not update pinned FetchContent dependencies")
 
 FetchContent_Declare(
