@@ -124,6 +124,62 @@ if (NOT _backend MATCHES "AI_CHAT_GRAPH_RUNTIME_SPLIT_GUARD_V1")
     file(WRITE "${_backend_file}" "${_backend}")
 endif()
 
+# Add phase-level and last-node diagnostics inside the pinned scheduler split routine.
+# These markers are deliberately emitted before potentially aborting GGML operations.
+file(READ "\${_backend_file}" _backend)
+if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_PHASE_TRACE_V1")
+    ai_chat_replace_once(_backend
+        "    // pass 1: assign backends to ops with pre-allocated inputs"
+        "    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS1_BEGIN nodes=%d leafs=%d\\n\", graph->n_nodes, graph->n_leafs);\n    // pass 1: assign backends to ops with pre-allocated inputs"
+        "mark scheduler split pass 1 begin")
+    ai_chat_replace_once(_backend
+        "    // pass 2: expand current backend assignments"
+        "    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS1_END\\n\");\n    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS2_BEGIN\\n\");\n    // pass 2: expand current backend assignments"
+        "mark scheduler split pass 1 end and pass 2 begin")
+    ai_chat_replace_once(_backend
+        "    // pass 3: upgrade nodes to higher prio backends with compatible buffer types"
+        "    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS2_END\\n\");\n    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS3_BEGIN\\n\");\n    // pass 3: upgrade nodes to higher prio backends with compatible buffer types"
+        "mark scheduler split pass 2 end and pass 3 begin")
+    ai_chat_replace_once(_backend
+        "        int * node_backend_id = &tensor_backend_id(node);\n        if (*node_backend_id == -1) {\n            // unassigned node: find the backend with the most supported inputs"
+        "        int * node_backend_id = &tensor_backend_id(node);\n        GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS3_NODE index=%d op=%d name=%s backend=%d\\n\", i, (int) node->op, node->name, *node_backend_id);\n        if (*node_backend_id == -1) {\n            // unassigned node: find the backend with the most supported inputs"
+        "record the exact node before pass 3 backend capability checks")
+    ai_chat_replace_once(_backend
+        "    // pass 4: assign backends to remaining src from dst and view_src"
+        "    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS3_END\\n\");\n    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS4_BEGIN\\n\");\n    // pass 4: assign backends to remaining src from dst and view_src"
+        "mark scheduler split pass 3 end and pass 4 begin")
+    ai_chat_replace_once(_backend
+        "        GGML_ASSERT(*cur_backend_id != -1);"
+        "        if (*cur_backend_id == -1) {\n            GGML_LOG_ERROR(\"AI_CHAT_GRAPH_SPLIT_PASS4_UNASSIGNED_NODE index=%d op=%d name=%s\\n\", i, (int) node->op, node->name);\n        }\n        GGML_ASSERT(*cur_backend_id != -1);"
+        "identify an unassigned node before pass 4 assertion")
+    ai_chat_replace_once(_backend
+        "    // pass 5: split graph, find tensors that need to be copied"
+        "    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS4_END\\n\");\n    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS5_BEGIN\\n\");\n    // pass 5: split graph, find tensors that need to be copied"
+        "mark scheduler split pass 4 end and pass 5 begin")
+    ai_chat_replace_once(_backend
+        "            const int node_backend_id = tensor_backend_id(node);\n\n            GGML_ASSERT(node_backend_id != -1);"
+        "            const int node_backend_id = tensor_backend_id(node);\n            GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS5_NODE index=%d op=%d name=%s backend=%d splits=%d\\n\", i, (int) node->op, node->name, node_backend_id, i_split + 1);\n\n            GGML_ASSERT(node_backend_id != -1);"
+        "record the exact node before pass 5 split and copy handling")
+    ai_chat_replace_once(_backend
+        "    // pass 6: collect all input tensors into graph_inputs"
+        "    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS5_END splits=%d copies=%d\\n\", sched->n_splits, sched->n_copies);\n    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS6_BEGIN\\n\");\n    // pass 6: collect all input tensors into graph_inputs"
+        "mark scheduler split pass 5 end and pass 6 begin")
+    ai_chat_replace_once(_backend
+        "    // swap node_backend_ids and leaf _backend_ids with prevs"
+        "    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_PASS6_END graphInputs=%d\\n\", sched->n_graph_inputs);\n    // swap node_backend_ids and leaf _backend_ids with prevs"
+        "mark scheduler split pass 6 end")
+    ai_chat_replace_once(_backend
+        "    // optimize the split graphs and collect the allocation dependencies added by the backends"
+        "    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_FINALIZE_BEGIN splits=%d graphInputs=%d\\n\", sched->n_splits, sched->n_graph_inputs);\n    // optimize the split graphs and collect the allocation dependencies added by the backends"
+        "mark split graph finalization begin")
+    ai_chat_replace_once(_backend
+        "        sched->splits[i].graph.uid = ggml_graph_next_uid();\n    }\n}"
+        "        sched->splits[i].graph.uid = ggml_graph_next_uid();\n    }\n    GGML_LOG_INFO(\"AI_CHAT_GRAPH_SPLIT_FINALIZE_END graphNodes=%d graphLeafs=%d splits=%d graphSize=%d\\n\", sched->graph.n_nodes, sched->graph.n_leafs, sched->n_splits, sched->graph_size);\n}"
+        "mark split graph finalization completion")
+    string(APPEND _backend "\n// AI_CHAT_GRAPH_SPLIT_PHASE_TRACE_V1\n")
+    file(WRITE "\${_backend_file}" "\${_backend}")
+endif()
+
 if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_CONTEXT_FAILURE_V1")
     if (_backend MATCHES "AI_CHAT_GRAPH_SPLIT_CONTEXT_CREATE_BEGIN")
         if (NOT _backend MATCHES "throw std::runtime_error")
