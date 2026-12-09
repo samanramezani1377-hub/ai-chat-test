@@ -189,6 +189,27 @@ void GpuInferenceSession::unload() noexcept {
     cancelled_.store(false, std::memory_order_relaxed);
 }
 
+void GpuInferenceSession::set_live_generation_stage(uint32_t stage) noexcept {
+    live_generation_stage_.store(stage, std::memory_order_release);
+}
+
+std::string GpuInferenceSession::live_generation_stage() const {
+    const uint32_t stage = live_generation_stage_.load(std::memory_order_acquire);
+    switch (stage) {
+        case 1: return "jni_entry";
+        case 2: return "jni_prompt_conversion";
+        case 3: return "tokenization";
+        case 4: return "kv_cache_reset";
+        case 5: return "prefill_graph_execution";
+        case 6: return "first_token_sampling";
+        case 7: return "logits_readback";
+        case 8: return "decode_graph_execution";
+        case 9: return "completed";
+        case 10: return "failed_or_cancelled";
+        default: return "idle";
+    }
+}
+
 void GpuInferenceSession::cancel() noexcept {
     cancelled_.store(true, std::memory_order_relaxed);
 }
@@ -1113,6 +1134,7 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
     last_ttft_timing_valid_ = false;
     last_decode_timing_valid_ = false;
     last_generation_stage_ = "tokenization";
+    set_live_generation_stage(3);
     last_model_graph_validation_ = "not_run";
     last_prompt_tokens_ = 0;
     last_output_tokens_ = 0;
@@ -1179,6 +1201,7 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
     }
     last_error_.clear();
 
+    set_live_generation_stage(4);
     for (const auto& name : plan_.external_inputs) {
         const bool recurrent = name.size() >= 15 &&
             name.compare(name.size() - 15, 15, "recurrent_state") == 0;
@@ -1216,6 +1239,7 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
     context_.sequence_length = prompt_tokens.size();
     context_.prefill = true;
     last_generation_stage_ = "prefill";
+    set_live_generation_stage(5);
     const auto prefill_dispatch_started = std::chrono::steady_clock::now();
     status = run_model_step(prompt_tokens.size());
     const auto prefill_dispatch_finished = std::chrono::steady_clock::now();
@@ -1232,6 +1256,7 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
     last_prefill_readback_ms_ = 0;
     last_prefill_readback_timing_valid_ = false;
     last_generation_stage_ = "first_token_sampling";
+    set_live_generation_stage(6);
     Sampler sampler(sampling);
     std::vector<int32_t> history;
     history.reserve(prompt_tokens.size() + max_new_tokens);
@@ -1257,6 +1282,7 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
             (sampling.temperature == 0.0f || sampling.top_k == 1) &&
             sampling.repetition_penalty == 1.0f;
         const auto sampling_started = std::chrono::steady_clock::now();
+        set_live_generation_stage(7);
         if (gpu_greedy_eligible) {
             status = sample_last_token_gpu(sampled);
             if (!status.ok()) {
@@ -1317,6 +1343,7 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
             last_ttft_timing_valid_ = true;
             first_token_ready = true;
             last_generation_stage_ = "decode";
+            set_live_generation_stage(8);
         }
         const bool should_stop = stop.push(sampled);
 
@@ -1342,6 +1369,7 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
         context_.sequence_length = 1;
         context_.prefill = false;
         const auto decode_dispatch_started = std::chrono::steady_clock::now();
+        set_live_generation_stage(8);
         status = run_model_step(1);
         if (!status.ok()) {
             last_decode_ms_ = static_cast<uint64_t>(
@@ -1371,6 +1399,7 @@ Status GpuInferenceSession::generate(const std::string& prompt, uint32_t max_new
     last_decode_tokens_per_second_ = last_decode_ms_ && decode_tokens
         ? static_cast<double>(decode_tokens) * 1000.0 / static_cast<double>(last_decode_ms_) : 0.0;
     last_generation_completed_ = true;
+    set_live_generation_stage(9);
     last_generation_stage_ = "completed";
     last_error_.clear();
     return Status::success();
