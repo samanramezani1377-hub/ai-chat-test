@@ -195,6 +195,20 @@ if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_QUEUE_COMPLETION_GUARD_V1")
     file(WRITE "${_webgpu_file}" "${_webgpu}")
 endif()
 
+# Add an Android thread identifier at the exact GGML WebGPU graph entry.
+# This lets device-loss/EGL_BAD_ACCESS reports be correlated with native init
+# and the independent GLES probe's owner thread during the isolation test.
+if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_GRAPH_THREAD_TRACE_V1")
+    if (NOT _webgpu MATCHES "#include <sys/syscall.h>")
+        string(REPLACE "#include <memory>" "#include <memory>\n#include <sys/syscall.h>\n#include <unistd.h>" _webgpu "${_webgpu}")
+    endif()
+    ai_chat_replace_once(_webgpu
+        "    webgpu_context                ctx         = backend_ctx->webgpu_ctx;"
+        "    webgpu_context                ctx         = backend_ctx->webgpu_ctx;\n    GGML_LOG_INFO(\\"AI_CHAT_WEBGPU_GRAPH_THREAD tid=%ld nodes=%d\\n\\", static_cast<long>(syscall(SYS_gettid)), cgraph->n_nodes);"
+        "record the Android thread executing the WebGPU graph")
+    string(APPEND _webgpu "\n// AI_CHAT_WEBGPU_GRAPH_THREAD_TRACE_V1\n")
+endif()
+
 # SET_ROWS overflow is a backend limitation, not a reason to terminate the app.
 if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_SET_ROWS_FAILURE_V2")
     ai_chat_replace_once(_webgpu
