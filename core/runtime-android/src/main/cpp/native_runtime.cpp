@@ -265,7 +265,7 @@ static bool validate_gpu_model_residency() {
         residency_mode + " gpuWeightPercent=" + std::to_string(gpu_percent) +
         " wholeModelCpuFallback=enabled").c_str());
     if (!useful_gpu_residency) {
-        append_native_trace("WEBGPU_RESIDENCY_REJECTED action=release_gpu_model_and_retry_cpu");
+        append_native_trace("WEBGPU_RESIDENCY_REJECTED action=release_gpu_model_and_return_to_caller_policy");
     }
     return useful_gpu_residency;
 }
@@ -1466,7 +1466,7 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
     }
 
     if (!runtime_ready) {
-        append_native_trace((std::string("CPU_FALLBACK_STARTED gpuAttempted=") +
+        append_native_trace((std::string("CPU_EXPLICIT_MODE_LOAD_STARTED gpuRequested=0 priorGpuAttempted=") +
             (gpu_attempted ? "1" : "0") + " gpuFailureReason=" + gpu_failure_reason).c_str());
         llama_model_params cpu_params = llama_model_default_params();
         cpu_params.n_gpu_layers = 0;
@@ -1478,7 +1478,7 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
         // retain partial GPU buffers from the discarded model instance.
         if (g_model) append_weight_residency_trace();
         if (!g_model) {
-            append_native_trace("CPU_FALLBACK_FAILED reason=model_load_failed");
+            append_native_trace("CPU_EXPLICIT_MODE_LOAD_FAILED reason=model_load_failed");
             env->ReleaseStringUTFChars(jpath, path);
             g_gpu = false;
             return 1;
@@ -1492,24 +1492,24 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
         runtime_ready = init_generation_context(false);
         checkpoint(runtime_ready ? "CPU_CONTEXT_INIT_RETURNED_SUCCESS" : "CPU_CONTEXT_INIT_RETURNED_FAILED");
         if (!runtime_ready) {
-            append_native_trace("CPU_FALLBACK_FAILED reason=context_init_failed");
+            append_native_trace("CPU_EXPLICIT_MODE_LOAD_FAILED reason=context_init_failed");
             free_all();
             env->ReleaseStringUTFChars(jpath, path);
             return 2;
         }
         g_gpu = false;
-        checkpoint((std::string("MODEL_READY execution=CPU_FALLBACK ctx=") +
+        checkpoint((std::string("MODEL_READY execution=CPU_EXPLICIT ctx=") +
             std::to_string(effective)).c_str());
     } else {
-        append_native_trace("CPU_FALLBACK_NOT_NEEDED");
+        append_native_trace("WHOLE_MODEL_CPU_FALLBACK_NOT_USED");
     }
     append_native_trace((std::string("NATIVE_EXECUTION_PROFILE mode=WEBGPU_OPENGL_ES_COMPATIBILITY gpuBackendRegistered=") +
         (ggml_backend_reg_by_name(GGML_WEBGPU_NAME) || ggml_backend_reg_by_name("WEBGPU") ? "1" : "0") +
         " webgpuDeviceAvailable=" + (webgpu_device ? "1" : "0") +
         " selectedBackend=" + (g_gpu ? "WEBGPU" : "CPU") +
         " fallbackReason=" + gpu_failure_reason +
-        " cpuFallbackAllowed=1").c_str());
-    append_native_trace((std::string("TARGET_RUNTIME_READY execution=") + (g_gpu ? "WEBGPU_GPU" : "CPU_FALLBACK")).c_str());
+        " wholeModelCpuFallbackAllowed=0").c_str());
+    append_native_trace((std::string("TARGET_RUNTIME_READY execution=") + (g_gpu ? "WEBGPU_GPU" : "CPU_EXPLICIT")).c_str());
     set_android_cache_model_key(stable_model_path, g_context_length);
     env->ReleaseStringUTFChars(jpath, path);
     checkpoint("NATIVE_LOAD_COMPLETED"); return 0;
