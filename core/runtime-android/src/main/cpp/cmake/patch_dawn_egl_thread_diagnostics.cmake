@@ -139,7 +139,7 @@ endif()
 
 foreach(_pair IN ITEMS
         "${_ai_chat_dawn_utils}|AI_CHAT_DAWN_EGL_ERROR_V2"
-        "${_ai_chat_dawn_context}|AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V2"
+        "${_ai_chat_dawn_context}|AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V3"
         )
     string(REPLACE "|" ";" _parts "${_pair}")
     list(GET _parts 0 _path)
