@@ -87,7 +87,17 @@ internal fun DiagnosticsPage(error: String?, execution: ExecutionState?) {
             InfoLine("Quantization", runtime.model?.quantization?.toString() ?: "—")
             InfoLine("Runtime", runtime.runtime.name)
             InfoLine("نسخه", runtime.runtime.version)
-            InfoLine("Backend", runtime.runtime.backend ?: "OpenCL")
+            InfoLine("برچسب Backend در Runtime", runtime.runtime.backend ?: "—")
+            val selectedBackend = diagnostic.nativeExecutionValue("selectedBackend")
+                ?: when (diagnostic.nativeExecutionValue("mode")?.uppercase()) {
+                    "CPU_FALLBACK" -> "CPU"
+                    "WEBGPU", "WEBGPU_OPENGL_ES_COMPATIBILITY" -> "WEBGPU"
+                    "OPENCL" -> "OPENCL"
+                    else -> "نامشخص"
+                }
+            InfoLine("Backend اجرای واقعی", selectedBackend)
+            InfoLine("Execution Mode", diagnostic.nativeExecutionValue("mode") ?: "—")
+            InfoLine("علت GPU Fallback", diagnostic.nativeExecutionValue("fallbackReason") ?: "—")
             InfoLine("GPU Layers", runtime.runtime.gpuLayers?.toString() ?: "—")
             InfoLine("Threads", runtime.runtime.threads?.toString() ?: "—")
             InfoLine("Context", runtime.runtime.contextLength?.toString() ?: "—")
@@ -113,10 +123,14 @@ internal fun DiagnosticsPage(error: String?, execution: ExecutionState?) {
         }
 
         SectionCard("لاگ داخلی EGL / WebGPU") {
-            Text(
-                runtime.dawnEglTrace ?: "هنوز رویداد EGL از مسیر Dawn ثبت نشده است.",
-                style = MaterialTheme.typography.bodySmall,
-            )
+            val selected = diagnostic.nativeExecutionValue("selectedBackend")
+                ?: if (diagnostic.nativeExecutionValue("mode") == "CPU_FALLBACK") "CPU" else null
+            val eglMessage = runtime.dawnEglTrace ?: when (selected?.uppercase()) {
+                "CPU" -> "این اجرا روی CPU انجام شده؛ بنابراین نبود رویداد EGL در این اجرای خاص طبیعی است و به‌تنهایی نشانه خرابی ثبت لاگ نیست."
+                "WEBGPU" -> "Backend اجرای واقعی WebGPU گزارش شده، اما هیچ رویداد Dawn EGL در trace موجود نیست؛ مسیر ثبت لاگ یا آغاز context باید بررسی شود."
+                else -> "هنوز رویداد EGL از مسیر Dawn ثبت نشده است؛ ابتدا Backend اجرای واقعی را بررسی کن."
+            }
+            Text(eglMessage, style = MaterialTheme.typography.bodySmall)
         }
 
         SectionCard("پروفایل واقعی GPU / OpenCL") {
