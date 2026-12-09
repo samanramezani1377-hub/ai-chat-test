@@ -120,26 +120,17 @@ state.readSurface, state.context);
 endif()
 
 file(READ "${_ai_chat_dawn_physical}" _physical_source)
-if (NOT _physical_source MATCHES "AI_CHAT_DAWN_GL_CONTEXT_MIGRATION_V1")
-    set(_toggle_anchor "bool bindContextOnlyDuringUse = deviceToggles.IsEnabled(Toggle::GLMakeCurrentDuringUseOnly) ||\n                                     deviceToggles.IsEnabled(Toggle::GLDefer);")
-    string(FIND "${_physical_source}" "${_toggle_anchor}" _toggle_pos)
-    if (_toggle_pos EQUAL -1)
-        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: GLMakeCurrentDuringUseOnly toggle anchor missing")
-    endif()
-    set(_toggle_replacement [=[
-    // Android GGML can enter Dawn from different native worker threads. Keep the
-    // EGL context current only inside Dawn scopes, then restore/unbind it.
-    const bool bindContextOnlyDuringUse = true;
-    // AI_CHAT_DAWN_GL_CONTEXT_MIGRATION_V1
-]=])
-    string(REPLACE "${_toggle_anchor}" "${_toggle_replacement}" _physical_source "${_physical_source}")
-    file(WRITE "${_ai_chat_dawn_physical}" "${_physical_source}")
+# This pinned Dawn revision already passes bindContextOnlyDuringUse=true
+# when creating the OpenGL ES PhysicalDevice context. Verify that invariant
+# instead of rewriting a version-specific toggle expression.
+if (NOT _physical_source MATCHES "bindContextOnlyDuringUse\\*/ true")
+    message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: pinned PhysicalDeviceGL must create a scoped EGL context")
 endif()
 
 foreach(_pair IN ITEMS
         "${_ai_chat_dawn_utils}|AI_CHAT_DAWN_EGL_ERROR_V2"
         "${_ai_chat_dawn_context}|AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V2"
-        "${_ai_chat_dawn_physical}|AI_CHAT_DAWN_GL_CONTEXT_MIGRATION_V1")
+        )
     string(REPLACE "|" ";" _parts "${_pair}")
     list(GET _parts 0 _path)
     list(GET _parts 1 _marker)
@@ -149,4 +140,4 @@ foreach(_pair IN ITEMS
         message(FATAL_ERROR "AI Chat Dawn EGL patch verification failed for ${_path}")
     endif()
 endforeach()
-message(STATUS "AI Chat: Dawn EGL thread tracing and Android context migration policy enabled")
+message(STATUS "AI Chat: Dawn EGL thread tracing and scoped Android context policy verified")
