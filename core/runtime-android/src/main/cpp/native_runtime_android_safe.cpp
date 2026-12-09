@@ -213,6 +213,7 @@ struct NativeDecodeProfile {
 };
 static NativeDecodeProfile g_decode_profile;
 static void reset_decode_profile() { g_decode_profile = {}; }
+static thread_local int g_native_last_generate_token_steps = 0;
 static int64_t elapsed_ms(const std::chrono::steady_clock::time_point &a,
                           const std::chrono::steady_clock::time_point &b) {
     return std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count();
@@ -522,6 +523,7 @@ static jint native_generate_once(
         jobject listener) {
     std::lock_guard<std::mutex> runtime_lock(g_native_runtime_mutex);
     checkpoint("NATIVE_GENERATE_ENTERED");
+    g_native_last_generate_token_steps = 0;
     append_native_trace((std::string("NATIVE_GENERATE_THREAD tid=") + std::to_string(static_cast<long>(syscall(SYS_gettid))) + " backend=" + (g_gpu ? "WEBGPU" : "CPU")).c_str());
     if (!g_context || !g_model) { checkpoint("NATIVE_GENERATE_NO_MODEL"); return 2; }
     if (!jprompt || !listener) { checkpoint("NATIVE_GENERATE_INVALID_ARGUMENT"); return 3; }
@@ -1201,6 +1203,7 @@ static jint native_generate_once(
         " decodeMs=" + std::to_string(decode_ms) +
         " decodeTokensPerSec=" + std::to_string(decode_tokens_per_sec) +
         " streamChunkTokens=" + std::to_string(kStreamChunkTokens)).c_str());
+    g_native_last_generate_token_steps = g_decode_profile.token_steps;
     checkpoint(result == 0 ? "NATIVE_GENERATE_RETURNED_SUCCESS" : "NATIVE_GENERATE_RETURNED_FAILURE");
     return result;
 }
@@ -1214,9 +1217,9 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeGenerate(
         top_k, top_p, min_p, cache_prefix_tokens, continuation_prefix_tokens, listener);
     if (first_result == 0 || g_stop.load(std::memory_order_acquire) || !g_gpu ||
         !g_webgpu_device_lost.load(std::memory_order_acquire)) return first_result;
-    if (g_decode_profile.token_steps != 0) {
+    if (g_native_last_generate_token_steps != 0) {
         append_native_trace((std::string("NATIVE_GPU_DEVICE_LOST_RECOVERY_SKIPPED reason=partial_output tokenSteps=") +
-            std::to_string(g_decode_profile.token_steps)).c_str());
+            std::to_string(g_native_last_generate_token_steps)).c_str());
         return first_result;
     }
     bool cpu_recovered = false;
