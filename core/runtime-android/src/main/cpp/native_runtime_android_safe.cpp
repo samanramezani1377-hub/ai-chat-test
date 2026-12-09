@@ -509,10 +509,8 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeCountTokens(
     return count >= 0 ? count : -2;
 }
 
-extern "C" JNIEXPORT jint JNICALL
-Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeGenerate(
+static jint native_generate_once(
         JNIEnv * env,
-        jclass,
         jstring jprompt,
         jint max_tokens,
         jfloat temperature,
@@ -524,6 +522,7 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeGenerate(
         jobject listener) {
     std::lock_guard<std::mutex> runtime_lock(g_native_runtime_mutex);
     checkpoint("NATIVE_GENERATE_ENTERED");
+    append_native_trace((std::string("NATIVE_GENERATE_THREAD tid=") + std::to_string(static_cast<long>(syscall(SYS_gettid))) + " backend=" + (g_gpu ? "WEBGPU" : "CPU")).c_str());
     if (!g_context || !g_model) { checkpoint("NATIVE_GENERATE_NO_MODEL"); return 2; }
     if (!jprompt || !listener) { checkpoint("NATIVE_GENERATE_INVALID_ARGUMENT"); return 3; }
     const char * prompt = env->GetStringUTFChars(jprompt, nullptr);
@@ -1204,4 +1203,60 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeGenerate(
         " streamChunkTokens=" + std::to_string(kStreamChunkTokens)).c_str());
     checkpoint(result == 0 ? "NATIVE_GENERATE_RETURNED_SUCCESS" : "NATIVE_GENERATE_RETURNED_FAILURE");
     return result;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeGenerate(
+        JNIEnv * env, jclass, jstring jprompt, jint max_tokens, jfloat temperature,
+        jint top_k, jfloat top_p, jfloat min_p, jint cache_prefix_tokens,
+        jint continuation_prefix_tokens, jobject listener) {
+    const jint first_result = native_generate_once(env, jprompt, max_tokens, temperature,
+        top_k, top_p, min_p, cache_prefix_tokens, continuation_prefix_tokens, listener);
+    if (first_result == 0 || g_stop.load(std::memory_order_acquire) || !g_gpu ||
+        !g_webgpu_device_lost.load(std::memory_order_acquire)) return first_result;
+    if (g_decode_profile.token_steps != 0) {
+        append_native_trace((std::string("NATIVE_GPU_DEVICE_LOST_RECOVERY_SKIPPED reason=partial_output tokenSteps=") +
+            std::to_string(g_decode_profile.token_steps)).c_str());
+        return first_result;
+    }
+    bool cpu_recovered = false;
+    {
+        std::lock_guard<std::mutex> runtime_lock(g_native_runtime_mutex);
+        if (g_gpu && !g_active_model_path.empty() && !g_stop.load(std::memory_order_acquire) &&
+            g_webgpu_device_lost.load(std::memory_order_acquire)) {
+            const uint32_t requested_context = g_context_length;
+            append_native_trace("NATIVE_GPU_DEVICE_LOST_CPU_RECOVERY_STARTED");
+            free_all();
+            llama_model_params cpu_params = llama_model_default_params();
+            cpu_params.n_gpu_layers = 0;
+            cpu_params.load_mode = LLAMA_LOAD_MODE_AUTO;
+            cpu_params.check_tensors = false;
+            g_model = load_model_android(g_active_model_path.c_str(), cpu_params, false);
+            if (!g_model) {
+                append_native_trace("NATIVE_GPU_DEVICE_LOST_CPU_RECOVERY_FAILED reason=cpu_model_load_failed");
+            } else {
+                const int trained = llama_model_n_ctx_train(g_model);
+                const int effective = std::max(1, std::min(static_cast<int>(requested_context), trained));
+                g_context_length = static_cast<uint32_t>(effective);
+                cpu_recovered = init_generation_context(false);
+                if (!cpu_recovered) {
+                    append_native_trace("NATIVE_GPU_DEVICE_LOST_CPU_RECOVERY_FAILED reason=cpu_context_init_failed");
+                    free_all();
+                } else {
+                    g_gpu = false;
+                    clear_android_generation_cache();
+                    append_weight_residency_trace();
+                    append_native_trace((std::string("NATIVE_GPU_DEVICE_LOST_CPU_RECOVERY_COMPLETED ctx=") +
+                        std::to_string(effective) + " retry=full_prompt").c_str());
+                    g_webgpu_device_lost.store(false, std::memory_order_release);
+                }
+            }
+        }
+    }
+    if (!cpu_recovered) return first_result;
+    const jint retry_result = native_generate_once(env, jprompt, max_tokens, temperature,
+        top_k, top_p, min_p, 0, 0, listener);
+    append_native_trace((std::string("NATIVE_GPU_DEVICE_LOST_CPU_RETRY_RESULT code=") +
+        std::to_string(retry_result)).c_str());
+    return retry_result;
 }

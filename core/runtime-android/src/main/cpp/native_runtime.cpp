@@ -60,6 +60,10 @@ static_assert(std::atomic<char>::is_always_lock_free, "Fatal signal log snapshot
 
 static void snapshot_native_log(const char *message) {
     if (!message) message = "<null>";
+    if (std::strstr(message, "Device lost") != nullptr ||
+        std::strstr(message, "eglMakeCurrent failed with EGL_BAD_ACCESS") != nullptr) {
+        g_webgpu_device_lost.store(true, std::memory_order_release);
+    }
     size_t i = 0;
     for (; i + 1 < sizeof(g_native_last_log); ++i) {
         const char ch = message[i];
@@ -73,6 +77,8 @@ static std::mutex g_backend_init_mutex;
 static bool g_backend_initialized = false;
 static bool g_gpu_backend_loaded = false;
 static bool g_webgpu_backend_loaded = false;
+static std::atomic<bool> g_webgpu_device_lost{false};
+static std::string g_active_model_path;
 static uint32_t g_context_length = 0;
 static bool g_universal_gles_version_known = false;
 static bool g_universal_gles_compute_supported = false;
@@ -957,7 +963,15 @@ static void checkpoint(const char *event) {
 static void free_all() {
     clear_android_generation_cache();
     if (g_sampler) { llama_sampler_free(g_sampler); g_sampler = nullptr; }
-    if (g_context) { llama_synchronize(g_context); llama_free(g_context); g_context = nullptr; }
+    if (g_context) {
+        if (g_gpu && g_webgpu_device_lost.load(std::memory_order_acquire)) {
+            append_native_trace("NATIVE_CONTEXT_TEARDOWN_SYNC_SKIPPED reason=webgpu_device_lost");
+        } else {
+            llama_synchronize(g_context);
+        }
+        llama_free(g_context);
+        g_context = nullptr;
+    }
     g_context_length = 0;
     if (g_model) { llama_model_free(g_model); g_model = nullptr; }
     g_gpu = false;
@@ -1050,6 +1064,7 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeInit(JNIEnv *env, jc
             install_native_fatal_handlers();
         }
     }
+    append_native_trace((std::string("NATIVE_INIT_THREAD tid=") + std::to_string(static_cast<long>(syscall(SYS_gettid)))).c_str());
     llama_log_set([](enum ggml_log_level level, const char *text, void *) {
         const char *message = text ? text : "<null>";
         snapshot_native_log(message);
@@ -1328,6 +1343,9 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
     const char *path = env->GetStringUTFChars(jpath, nullptr);
     if (!path) { checkpoint("PATH_UTF8_FAILED"); return 3; }
     const std::string stable_model_path(path);
+    g_active_model_path = stable_model_path;
+    g_webgpu_device_lost.store(false, std::memory_order_release);
+    append_native_trace((std::string("NATIVE_MODEL_LOAD_THREAD tid=") + std::to_string(static_cast<long>(syscall(SYS_gettid))) + " requestedGpuLayers=" + std::to_string((int)gpu_layers)).c_str());
     append_native_trace("DRAFT_FEATURE_REMOVED");
     const std::string preflight = gguf_preflight(path); checkpoint(preflight.c_str());
     ggml_backend_dev_t webgpu_device = find_webgpu_gpu_device();

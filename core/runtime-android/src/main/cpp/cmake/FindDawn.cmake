@@ -72,6 +72,9 @@ FetchContent_Declare(ai_chat_dawn
 )
 FetchContent_MakeAvailable(ai_chat_dawn)
 
+# Instrument EGL ownership in the exact pinned Dawn source.
+include("${CMAKE_CURRENT_LIST_DIR}/patch_dawn_egl_thread_diagnostics.cmake")
+
 set(CMAKE_CXX_STANDARD "${_ai_chat_saved_cxx_standard}")
 unset(_ai_chat_saved_cxx_standard)
 

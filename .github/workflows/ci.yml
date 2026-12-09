@@ -220,6 +220,8 @@ jobs:
 
       - name: Verify portable WebGPU native build contract
         run: bash scripts/verify_webgpu_native_contract.sh
+      - name: Verify Dawn EGL ownership and DeviceLost recovery contract
+        run: bash scripts/verify_dawn_egl_recovery_contract.sh
 
       - name: Verify WebGPU OpenGL ES compatibility runtime invariants
         run: |
