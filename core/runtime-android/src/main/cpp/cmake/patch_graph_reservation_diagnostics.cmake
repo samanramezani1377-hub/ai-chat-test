@@ -280,6 +280,30 @@ endif()
 message(STATUS "AI Chat: staged graph split/reservation and WebGPU buffer diagnostics enabled")
 
 
+# GGML scheduler leaves have GGML_OP_NONE and are data tensors, not executable
+# operations. Assign their owning backend by buffer type alone. Requiring
+# supports_op(leaf) incorrectly rejects GPU-resident weights (e.g. WebGPU),
+# then the pre-allocation guard aborts before the real consuming op can be
+# scheduled/copied to a backend that supports it.
+file(READ "${_backend_file}" _backend)
+if (NOT _backend MATCHES "AI_CHAT_GRAPH_SPLIT_OP_NONE_BUFFER_FIX_V1")
+    set(_leaf_buffer_anchor [=[
+        if (ggml_backend_supports_buft(sched->backends[i], buffer->buft) &&
+            ggml_backend_supports_op(sched->backends[i], op)) {
+]=])
+    set(_leaf_buffer_replacement [=[
+        if (ggml_backend_supports_buft(sched->backends[i], buffer->buft) &&
+            (op->op == GGML_OP_NONE || ggml_backend_supports_op(sched->backends[i], op))) {
+]=])
+    string(FIND "${_backend}" "${_leaf_buffer_anchor}" _leaf_buffer_pos)
+    if (_leaf_buffer_pos LESS 0)
+        message(FATAL_ERROR "AI Chat graph diagnostics: scheduler buffer/backend selection anchor not found")
+    endif()
+    string(REPLACE "${_leaf_buffer_anchor}" "${_leaf_buffer_replacement}" _backend "${_backend}")
+    string(APPEND _backend "\n// AI_CHAT_GRAPH_SPLIT_OP_NONE_BUFFER_FIX_V1\n")
+    file(WRITE "${_backend_file}" "${_backend}")
+endif()
+
 # Capture the exact pre-allocated tensor buffer/backend compatibility matrix
 # immediately before the upstream scheduler aborts on an unsupported buffer.
 file(READ "${_backend_file}" _backend)
