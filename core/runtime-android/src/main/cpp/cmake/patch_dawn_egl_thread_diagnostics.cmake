@@ -87,9 +87,9 @@ state.readSurface, state.context);
     set(_scope_lock_instrumented [=[
     mLock = std::unique_lock<std::mutex>(mContext->mExclusiveMakeCurrentMutex);
     __android_log_print(ANDROID_LOG_WARN, "AIChatDawnEGL",
-        "AI_CHAT_DAWN_EGL_SCOPE_LOCK tid=%ld contextObject=%p eglContext=%p bindContextOnlyDuringUse=%d priorContext=%p",
-        static_cast<long>(syscall(SYS_gettid)), static_cast<void*>(mContext),
-        mContext->mState.context, mContext->mBindContextOnlyDuringUse ? 1 : 0,
+        "AI_CHAT_DAWN_EGL_SCOPE_LOCK tid=%ld eglContext=%p bindContextOnlyDuringUse=%d priorContext=%p",
+        static_cast<long>(syscall(SYS_gettid)), mContext->mState.context,
+        mContext->mBindContextOnlyDuringUse ? 1 : 0,
         mContext->mDisplay->egl->GetCurrentContext());
 ]=])
     string(REPLACE "${_scope_lock_anchor}" "${_scope_lock_instrumented}" _context_source "${_context_source}")
