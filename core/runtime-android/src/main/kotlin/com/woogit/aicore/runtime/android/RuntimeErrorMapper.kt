@@ -17,7 +17,8 @@ internal object RuntimeErrorMapper {
      *
      * Native codes are intentionally stable at this boundary:
      * 1 = model load failed, 4 = invalid GPU-layer request,
-     * 5 = no usable OpenCL GPU backend, 6 = GPU-only residency validation failed.
+     * 5 = no usable OpenCL GPU backend, 6 = GPU-only residency validation failed,
+     * 7 = mandatory WebGPU activation failed (CPU fallback intentionally disabled).
      */
     fun nativeLoadFailure(code: Int): ModelError = when (code) {
         4 -> ModelError.RuntimeUnavailable(
@@ -30,6 +31,10 @@ internal object RuntimeErrorMapper {
         6 -> ModelError.RuntimeUnavailable(
             "The model could not remain fully resident on the OpenCL GPU. " +
                 "CPU weight fallback is disabled; no model was activated."
+        )
+        7 -> ModelError.RuntimeUnavailable(
+            "WebGPU activation failed. CPU fallback is disabled for this GPU test; " +
+                "check the native runtime trace for NATIVE_GPU_REQUIRED_LOAD_FAILED and the fallbackReason."
         )
         else -> ModelError.LoadFailed("llama.cpp failed to load the model (code=$code)")
     }
