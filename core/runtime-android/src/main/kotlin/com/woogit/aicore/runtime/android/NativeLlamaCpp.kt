@@ -107,7 +107,7 @@ internal object NativeLlamaCpp {
                 appendLine("file_size_mib=${if (file.isFile) file.length() / 1048576.0 else -1.0}")
                 appendLine("requested_context=$contextLength")
                 appendLine("gpu_layers=$gpuLayers")
-                appendLine("backend_mode=WEBGPU_OPENGL_ES_COMPATIBILITY_CPU_FALLBACK_ALLOWED")
+                appendLine("backend_mode=WEBGPU_REQUIRED_CPU_FALLBACK_DISABLED_WHEN_GPU_REQUESTED")
                 appendLine("device_mem_total_bytes=${memoryInfo.totalMem}")
                 appendLine("device_mem_available_bytes=${memoryInfo.availMem}")
                 appendLine("device_mem_available_mib=${memoryInfo.availMem / 1048576.0}")
