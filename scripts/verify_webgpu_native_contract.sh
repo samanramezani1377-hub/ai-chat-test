@@ -94,7 +94,8 @@ grep -q 'gles_compute_supported &&' "$ROOT/core/runtime-android/src/main/cpp/nat
 # The selected inference backend is WebGPU. OpenCL remains a separate legacy
 # diagnostic path and must not be reported as the active WebGPU execution path.
 ! grep -q 'OPENCL_GPU_PREFERRED_MIXED_CPU_OPS' "$NATIVE" || fail "Generation diagnostics still mislabel WebGPU inference as OpenCL"
-grep -q 'WEBGPU_GPU_PREFERRED_MIXED_CPU_OPS' "$NATIVE" || fail "Generation diagnostics must identify WebGPU execution"
+grep -q 'WEBGPU_GPU_WITH_SCHEDULER_CPU_OPS' "$NATIVE" || fail "Generation diagnostics must identify WebGPU with scheduler-managed CPU operations"
+grep -q 'fallbackPolicy=ggml_scheduler wholeModelCpuFallbackAllowed=0' "$NATIVE" || fail "WebGPU generation must keep whole-model CPU fallback disabled"
 ! grep -q 'OPENCL_GPU_PREFERRED_CPU_FALLBACK_ALLOWED' "$ADAPTER" || fail "Kotlin runtime still labels WebGPU selection as OpenCL"
 grep -q 'shouldReadOpenClProfile' "$DIAGNOSTICS" || fail "Legacy OpenCL profile must be gated by the selected backend"
 
