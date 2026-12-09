@@ -1225,10 +1225,11 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeGenerate(
         top_k, top_p, min_p, cache_prefix_tokens, continuation_prefix_tokens, listener);
     if (first_result == 0 || g_stop.load(std::memory_order_acquire) || !g_gpu ||
         !g_webgpu_device_lost.load(std::memory_order_acquire)) return first_result;
-    if (g_native_last_generate_token_steps != 0) {
-        append_native_trace((std::string("NATIVE_GPU_DEVICE_LOST_RECOVERY_SKIPPED reason=partial_output tokenSteps=") +
-            std::to_string(g_native_last_generate_token_steps)).c_str());
-        return first_result;
+    const bool replay_is_safe = g_native_last_generate_token_steps == 0;
+    if (!replay_is_safe) {
+        append_native_trace((std::string("NATIVE_GPU_DEVICE_LOST_REPLAY_SKIPPED reason=partial_output tokenSteps=") +
+            std::to_string(g_native_last_generate_token_steps) +
+            " action=restore_cpu_for_next_request").c_str());
     }
     bool cpu_recovered = false;
     {
@@ -1264,7 +1265,7 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeGenerate(
             }
         }
     }
-    if (!cpu_recovered) return first_result;
+    if (!cpu_recovered || !replay_is_safe) return first_result;
     const jint retry_result = native_generate_once(env, jprompt, max_tokens, temperature,
         top_k, top_p, min_p, 0, 0, listener);
     append_native_trace((std::string("NATIVE_GPU_DEVICE_LOST_CPU_RETRY_RESULT code=") +
