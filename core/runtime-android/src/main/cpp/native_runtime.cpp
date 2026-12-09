@@ -1387,15 +1387,17 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
         " webgpuAvailable=" + (gpu_available ? "1" : "0") +
         " glesComputeAvailable=" + (g_universal_gles_compute_supported ? "1" : "0") +
         " glesCapabilityKnown=" + (g_universal_gles_version_known ? "1" : "0") +
-        " openclFallback=disabled wholeModelCpuFallback=enabled unsupportedOpPolicy=ggml_scheduler").c_str());
+        " openclFallback=disabled wholeModelCpuFallback=" +
+            (gpu_layers != 0 ? "disabled_for_gpu_test" : "not_requested") +
+        " unsupportedOpPolicy=ggml_scheduler").c_str());
 
     const int requested = ctx_len > 0 ? ctx_len : 4096;
     bool runtime_ready = false;
     bool gpu_attempted = false;
 
-    // GPU is an optimization, not a requirement for activating a valid model.
-    // Any recoverable WebGPU model-load, residency-validation, or context-init
-    // failure releases partial state and retries the same model with the CPU backend.
+    // In GPU-test mode (gpu_layers != 0), WebGPU is mandatory: any unavailable
+    // device, model-load, residency, or context-init failure must remain visible.
+    // CPU is used only when the caller explicitly requests gpu_layers == 0.
     if (gpu_available) {
         gpu_attempted = true;
         llama_model_params gpu_params = llama_model_default_params();
@@ -1445,6 +1447,22 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
         }
     } else {
         append_native_trace((std::string("WEBGPU_ATTEMPT_SKIPPED reason=") + gpu_failure_reason).c_str());
+    }
+
+    if (!runtime_ready && gpu_layers != 0) {
+        append_native_trace((std::string("NATIVE_GPU_REQUIRED_LOAD_FAILED attempted=") +
+            (gpu_attempted ? "1" : "0") + " reason=" + gpu_failure_reason +
+            " action=stop_without_cpu_fallback").c_str());
+        append_native_trace((std::string("NATIVE_EXECUTION_PROFILE mode=GPU_REQUIRED_FAILED gpuBackendRegistered=") +
+            (ggml_backend_reg_by_name(GGML_WEBGPU_NAME) || ggml_backend_reg_by_name("WEBGPU") ? "1" : "0") +
+            " webgpuDeviceAvailable=" + (webgpu_device ? "1" : "0") +
+            " selectedBackend=NONE fallbackReason=" + gpu_failure_reason +
+            " cpuFallbackAllowed=0").c_str());
+        g_gpu = false;
+        free_all();
+        env->ReleaseStringUTFChars(jpath, path);
+        checkpoint("NATIVE_LOAD_FAILED_GPU_REQUIRED");
+        return 7;
     }
 
     if (!runtime_ready) {
