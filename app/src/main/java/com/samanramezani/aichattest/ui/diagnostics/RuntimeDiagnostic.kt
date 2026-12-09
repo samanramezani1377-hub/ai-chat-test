@@ -58,6 +58,7 @@ internal data class RuntimeDiagnostic(
     val actionTrace: List<ActionTraceEvent> = emptyList(),
     val runtimeTrace: List<RuntimeTraceEvent> = emptyList(),
     val nativeDiagnostics: String? = null,
+    val dawnEglDiagnostics: String? = null,
     val openClProfile: OpenClGpuProfile? = null,
     val gpuDevice: com.woogit.aicore.runtime.GpuDeviceProfile? = null,
     val weightResidency: com.woogit.aicore.runtime.GpuWeightResidency? = null,
@@ -244,6 +245,9 @@ internal fun RuntimeDiagnostic.report(): String = buildString {
     if (actionTrace.isEmpty()) appendLine("N/A")
     else actionTrace.forEach { event -> appendLine("${event.timestampMs} | ${event.type} | ${event.message ?: ""}".trimEnd()) }
     appendLine()
+    appendLine("===== DAWN EGL THREAD / CONTEXT TRACE =====")
+    appendLine(dawnEglDiagnostics ?: "No Dawn EGL trace captured in this run")
+    appendLine()
     appendLine("===== NATIVE DIAGNOSTICS / RAW LOG =====")
     appendLine(nativeDiagnostics ?: "N/A")
 }
@@ -279,6 +283,9 @@ internal fun RuntimeDiagnostic.errorReport(): String = buildString {
     appendLine("Acceptance Rate: ${perf.speculativeAcceptanceRate?.let { "%.1f%%".format(it) } ?: "N/A"}")
     appendLine("Speculation Steps: ${perf.speculativeSteps ?: "N/A"}")
     appendLine("Mean Accepted / Step: ${perf.speculativeMeanAcceptedPerStep?.let { "%.2f".format(it) } ?: "N/A"}")
+    appendLine()
+    appendLine("Dawn EGL Thread / Context Trace")
+    appendLine(dawnEglDiagnostics ?: "No Dawn EGL trace captured in this run")
     appendLine()
     appendLine("Error: ${error ?: "N/A"}")
     if (!rawError.isNullOrBlank() && rawError != error) appendLine("Raw Error: $rawError")
