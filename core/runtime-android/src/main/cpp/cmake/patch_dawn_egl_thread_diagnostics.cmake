@@ -1,6 +1,8 @@
 # Patch the exact Dawn source revision extracted from the AndroidX WebGPU AAR.
 # EGL ownership is diagnosed at the actual ContextEGL bind path and at CheckEGL.
-if (NOT DEFINED ${ai_chat_dawn_SOURCE_DIR} OR NOT IS_DIRECTORY "${ai_chat_dawn_SOURCE_DIR}")
+# Sources: src/dawn/native/opengl/UtilsEGL.cpp, src/dawn/native/opengl/ContextEGL.cpp,
+# and src/dawn/native/opengl/PhysicalDeviceGL.cpp.
+if (NOT DEFINED ai_chat_dawn_SOURCE_DIR OR NOT IS_DIRECTORY "${ai_chat_dawn_SOURCE_DIR}")
     message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: Dawn source directory is unavailable")
 endif()
 set(_ai_chat_dawn_opengl_dir "${ai_chat_dawn_SOURCE_DIR}/src/dawn/native/opengl")
