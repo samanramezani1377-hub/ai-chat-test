@@ -63,7 +63,8 @@ static std::atomic<bool> g_webgpu_backend_disabled{false};
 static void snapshot_native_log(const char *message) {
     if (!message) message = "<null>";
     if (std::strstr(message, "Device lost") != nullptr ||
-        std::strstr(message, "eglMakeCurrent failed with EGL_BAD_ACCESS") != nullptr) {
+        std::strstr(message, "eglMakeCurrent failed with EGL_BAD_ACCESS") != nullptr ||
+        std::strstr(message, "EGL_BAD_ACCESS") != nullptr) {
         g_webgpu_device_lost.store(true, std::memory_order_release);
         g_webgpu_backend_disabled.store(true, std::memory_order_release);
     }
