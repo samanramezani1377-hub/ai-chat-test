@@ -204,7 +204,7 @@ if (NOT _webgpu MATCHES "AI_CHAT_WEBGPU_GRAPH_THREAD_TRACE_V1")
     endif()
     ai_chat_replace_once(_webgpu
         "    webgpu_context                ctx         = backend_ctx->webgpu_ctx;"
-        "    webgpu_context                ctx         = backend_ctx->webgpu_ctx;\n    GGML_LOG_INFO(\\"AI_CHAT_WEBGPU_GRAPH_THREAD tid=%ld nodes=%d\\n\\", static_cast<long>(syscall(SYS_gettid)), cgraph->n_nodes);"
+        "    webgpu_context                ctx         = backend_ctx->webgpu_ctx;\n    GGML_LOG_INFO(\"AI_CHAT_WEBGPU_GRAPH_THREAD tid=%ld nodes=%d\\n\", static_cast<long>(syscall(SYS_gettid)), cgraph->n_nodes);"
         "record the Android thread executing the WebGPU graph")
     string(APPEND _webgpu "\n// AI_CHAT_WEBGPU_GRAPH_THREAD_TRACE_V1\n")
 endif()
