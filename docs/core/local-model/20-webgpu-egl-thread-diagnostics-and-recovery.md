@@ -13,11 +13,13 @@ error alone does not identify which thread owns the context.
 ## Changes
 
 - Patch the exact Dawn revision fetched from the AndroidX AAR.
-- Instrument EGL context creation, make-current and destruction in Dawn
-  UtilsEGL.cpp. Record Linux TID, requested/current EGL handles and the last
-  owner TID observed by this translation unit.
-- Preserve EGL return values. The diagnostic wrappers do not consume EGL
-  errors, leaving that to Dawn's existing CheckEGL implementation.
+- Instrument the real ContextEGL make-current path, scoped lock acquisition,
+  legacy DeprecatedMakeCurrent path, context creation/destruction, and CheckEGL
+  error reporting. Record Linux TID and current/requested EGL handles.
+- Enable Dawn's GLMakeCurrentDuringUseOnly behavior for this Android build:
+  the EGL context is released/restored after each scoped use so a later GGML
+  worker thread can acquire it. This is the first behavior-level correction
+  for the observed EGL_BAD_ACCESS.
 - Record native init, model-load and generation thread IDs.
 - Detect terminal Dawn/GGML Device lost reports.
 - If device loss happens before any token step is committed, discard the
@@ -30,9 +32,10 @@ error alone does not identify which thread owns the context.
 ## Limits
 
 This patch does not claim to have fixed the underlying EGL owner conflict.
-The owner map only sees calls made through Dawn UtilsEGL.cpp; contexts made
-current elsewhere will appear as unknown. CPU retry is correctness recovery,
-not GPU acceleration.
+The instrumentation covers Dawn's actual ContextEGL and CheckEGL paths.
+Legacy DeprecatedMakeCurrent calls are logged separately because they bypass
+the scoped context migration policy. CPU retry is correctness recovery, not
+GPU acceleration.
 
 ## Device acceptance
 
