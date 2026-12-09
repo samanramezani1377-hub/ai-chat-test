@@ -1082,10 +1082,10 @@ static jint native_generate_once(
     const auto profile_prefill_ms = std::chrono::duration_cast<std::chrono::milliseconds>(prefill_finished_at - generation_started_at).count();
     append_decode_profile_trace(generation_ms, profile_prefill_ms);
     append_native_trace((std::string("NATIVE_EXECUTION_PROFILE mode=") +
-        (g_gpu && g_webgpu_backend_loaded ? "WEBGPU_GPU_PREFERRED_MIXED_CPU_OPS" : "CPU_FALLBACK") +
+        (g_gpu && g_webgpu_backend_loaded ? "WEBGPU_GPU_WITH_SCHEDULER_CPU_OPS" : "CPU_EXPLICIT") +
         " gpuBackendRegistered=" + (g_webgpu_backend_loaded ? "1" : "0") +
         " selectedBackend=" + (g_gpu && g_webgpu_backend_loaded ? "WEBGPU" : "CPU") +
-        " fallbackPolicy=ggml_scheduler cpuFallbackAllowed=1" +
+        " fallbackPolicy=ggml_scheduler wholeModelCpuFallbackAllowed=0" +
         " decodeSteps=" + std::to_string(g_decode_profile.token_steps) +
         " decodeWallMs=" + std::to_string(g_decode_profile.decode_ms) +
         " cpuLogitsSyncMs=" + std::to_string(g_decode_profile.logits_sync_ms) +
