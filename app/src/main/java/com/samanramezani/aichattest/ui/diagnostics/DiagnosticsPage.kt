@@ -47,6 +47,7 @@ internal fun DiagnosticsPage(error: String?, execution: ExecutionState?) {
         actionTrace = selectedActions,
         runtimeTrace = runtime.trace,
         nativeDiagnostics = runtime.lastNativeEvent,
+        dawnEglDiagnostics = runtime.dawnEglTrace,
         openClProfile = runtime.openClProfile,
         gpuDevice = runtime.gpuDevice,
         weightResidency = runtime.weightResidency,
@@ -109,6 +110,13 @@ internal fun DiagnosticsPage(error: String?, execution: ExecutionState?) {
             InfoLine("تعداد Buffer روی GPU", residency?.gpuBuffers?.toString() ?: "—")
             InfoLine("وزن‌های Host", residency?.hostTensorMiB?.let { "%.1f MiB".format(it) } ?: "—")
             InfoLine("وزن‌های CPU", residency?.cpuTensorMiB?.let { "%.1f MiB".format(it) } ?: "—")
+        }
+
+        SectionCard("لاگ داخلی EGL / WebGPU") {
+            Text(
+                runtime.dawnEglTrace ?: "هنوز رویداد EGL از مسیر Dawn ثبت نشده است.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
 
         SectionCard("پروفایل واقعی GPU / OpenCL") {
