@@ -794,6 +794,13 @@ static void append_native_trace(const char *text) {
     }
 }
 
+// Dawn EGL diagnostics are routed into the app-private native trace file.
+extern "C" __attribute__((visibility("default"))) void ai_chat_dawn_egl_trace(const char *message) {
+    if (!message || !*message) return;
+    snapshot_native_log(message);
+    append_native_trace(message);
+}
+
 static const char *native_signal_name(int signal_number) {
     switch (signal_number) {
         case SIGSEGV: return "SIGSEGV";
