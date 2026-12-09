@@ -26,6 +26,8 @@ grep -q 'NATIVE_MODEL_LOAD_THREAD' "$NATIVE" || fail "Native model-load thread t
 grep -q 'gpu_layers != 0' "$NATIVE" || fail "GPU-required mode must be gated by a nonzero GPU request"
 grep -q 'NATIVE_GPU_REQUIRED_LOAD_FAILED' "$NATIVE" || fail "GPU load failures must stop without CPU fallback"
 grep -q 'cpuFallbackAllowed=0' "$NATIVE" || fail "GPU-required failure must explicitly report CPU fallback disabled"
+grep -q 'return 7;' "$NATIVE" || fail "GPU-required activation must return a distinct failure code"
+grep -q 'NATIVE_EXECUTION_PROFILE mode=GPU_DEVICE_LOST' "$SAFE" || fail "DeviceLost must update the selected execution backend in diagnostics"
 grep -q 'native_generate_once' "$SAFE" || fail "Native generation entry point missing"
 grep -q 'NATIVE_GPU_DEVICE_LOST_CPU_RECOVERY_DISABLED' "$SAFE" || fail "DeviceLost must be surfaced without CPU recovery"
 ! grep -q 'NATIVE_GPU_DEVICE_LOST_CPU_RECOVERY_STARTED' "$SAFE" || fail "Generation must not silently recover to CPU"
