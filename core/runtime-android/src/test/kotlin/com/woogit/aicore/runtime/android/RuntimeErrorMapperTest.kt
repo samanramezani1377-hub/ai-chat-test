@@ -27,6 +27,16 @@ class RuntimeErrorMapperTest {
     }
 
     @Test
+    fun mandatoryWebGpuFailureIsReportedWithoutCpuFallback() {
+        val error = RuntimeErrorMapper.nativeLoadFailure(7)
+
+        assertIs<ModelError.RuntimeUnavailable>(error)
+        assertTrue(error.message.contains("WebGPU activation failed"))
+        assertTrue(error.message.contains("CPU fallback is disabled"))
+        assertTrue(error.message.contains("NATIVE_GPU_REQUIRED_LOAD_FAILED"))
+    }
+
+    @Test
     fun unknownNativeFailureRemainsAUsefulLoadError() {
         val error = RuntimeErrorMapper.nativeLoadFailure(1)
 
