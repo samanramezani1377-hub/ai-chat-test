@@ -50,3 +50,14 @@ GPU acceleration.
    followed by a successful CPU retry. Compare output with the CPU baseline.
 6. Only after the owner conflict is identified should a behavior-changing
    Dawn threading fix be selected.
+
+
+## In-app EGL diagnostics (no ADB required)
+
+Dawn EGL events are sent through the exported `ai_chat_dawn_egl_trace`
+bridge into the app-private native trace file. The Diagnostics screen reads
+the dedicated `AI_CHAT_DAWN_EGL_*` records and shows the latest 120 entries
+under **لاگ داخلی EGL / WebGPU**. Both the full Runtime Diagnostic Report and
+the error report include this section, so copying the report is sufficient
+for diagnosis. No external `adb logcat` command or developer tooling is
+required from the device user.
