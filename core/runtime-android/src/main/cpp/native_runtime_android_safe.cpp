@@ -1233,6 +1233,7 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeGenerate(
         std::to_string(first_result) + " tokenSteps=" +
         std::to_string(g_native_last_generate_token_steps) +
         " action=release_lost_runtime_and_return_gpu_error").c_str());
+    append_native_trace("NATIVE_EXECUTION_PROFILE mode=GPU_DEVICE_LOST gpuBackendRegistered=1 webgpuDeviceAvailable=0 selectedBackend=NONE fallbackReason=webgpu_device_lost cpuFallbackAllowed=0");
     {
         std::lock_guard<std::mutex> runtime_lock(g_native_runtime_mutex);
         if (g_webgpu_device_lost.load(std::memory_order_acquire)) {
