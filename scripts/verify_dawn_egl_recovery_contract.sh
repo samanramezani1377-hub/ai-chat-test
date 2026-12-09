@@ -20,6 +20,8 @@ grep -q 'AI_CHAT_DAWN_EGL_ERROR tid=' "$DAWN_PATCH" || fail "Dawn EGL error thre
 grep -q 'AI_CHAT_DAWN_EGL_DEPRECATED_MAKE_CURRENT' "$DAWN_PATCH" || fail "Legacy EGL context binds must be traced"
 ! grep -q '::eglGetError(' "$DAWN_PATCH" || fail "Diagnostic wrapper must not consume EGL errors"
 grep -q 'g_webgpu_device_lost' "$NATIVE" || fail "Native DeviceLost flag missing"
+grep -q 'g_webgpu_backend_disabled' "$NATIVE" || fail "Terminal WebGPU disable guard missing"
+grep -q 'NATIVE_WEBGPU_DISABLED_FOR_PROCESS' "$NATIVE" || fail "Process-lifetime WebGPU disable trace missing"
 grep -q 'NATIVE_CONTEXT_TEARDOWN_SYNC_SKIPPED' "$NATIVE" || fail "Lost WebGPU queue must not be synchronized during teardown"
 grep -q 'g_active_model_path = stable_model_path' "$NATIVE" || fail "Active model identity must be retained for CPU recovery"
 grep -q 'NATIVE_MODEL_LOAD_THREAD' "$NATIVE" || fail "Native model-load thread trace missing"
