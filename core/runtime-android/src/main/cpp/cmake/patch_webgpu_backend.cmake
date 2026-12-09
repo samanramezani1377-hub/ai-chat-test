@@ -371,7 +371,7 @@ if (AI_CHAT_WEBGPU_QUANTIZED_GEMM_PIPELINE_PATCHED EQUAL -1)
         "std::vector<std::string> defines;\n        std::string              variant = key.use_subgroup_matrix ? \"mul_mat_subgroup_matrix\" : \"mul_mat_reg_tile\";"
         "std::vector<std::string> defines;\n        if (!context.supports_shader_f16) {\n            defines.push_back(\"NO_SHADER_F16\");\n            GGML_LOG_INFO(\"AI_CHAT_WEBGPU_MULMAT_SHADER_F16_POLICY supports_shader_f16=0 no_shader_f16_define=1\\n\");\n        }\n        std::string              variant = key.use_subgroup_matrix ? \"mul_mat_subgroup_matrix\" : \"mul_mat_reg_tile\";"
         "select portable F32 arithmetic in upstream register-tile GEMM")
-    string(FIND "\${AI_CHAT_WEBGPU_SHADER_LIB_TEXT}" "AI_CHAT_WEBGPU_MULMAT_SHADER_F16_POLICY" AI_CHAT_WEBGPU_MULMAT_F16_POLICY_VERIFY)
+    string(FIND "${AI_CHAT_WEBGPU_SHADER_LIB_TEXT}" "AI_CHAT_WEBGPU_MULMAT_SHADER_F16_POLICY" AI_CHAT_WEBGPU_MULMAT_F16_POLICY_VERIFY)
     if (AI_CHAT_WEBGPU_MULMAT_F16_POLICY_VERIFY EQUAL -1)
         message(FATAL_ERROR "No-ShaderF16 register-tile GEMM dispatch diagnostic was not installed")
     endif()
