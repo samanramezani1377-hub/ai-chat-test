@@ -31,3 +31,7 @@ grep -q 'NATIVE_GPU_DEVICE_LOST_CPU_RECOVERY_COMPLETED' "$SAFE" || fail "CPU rec
 grep -q 'partial_output tokenSteps=' "$SAFE" || fail "Recovery must avoid replay after partial streamed output"
 grep -q 'NATIVE_GENERATE_THREAD' "$SAFE" || fail "Generation thread trace missing"
 echo "PASS: Dawn EGL thread diagnostics and DeviceLost CPU recovery contract"
+
+grep -q 'ai_chat_dawn_egl_trace' "$NATIVE" || fail "Dawn EGL events must be routed into the app-private native trace"
+grep -q 'AIChatDawnEglLog' "$DAWN_PATCH" || fail "Dawn EGL patch must use the in-app logging bridge"
+grep -q '#define __android_log_print(priority, tag, ...) AIChatDawnEglLog(__VA_ARGS__)' "$DAWN_PATCH" || fail "Dawn logs must be redirected away from logcat into the app report"
