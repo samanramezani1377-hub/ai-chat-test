@@ -58,12 +58,14 @@ static_assert(std::atomic<char>::is_always_lock_free, "Fatal signal phase snapsh
 static std::atomic<char> g_native_last_log[768]{};
 static_assert(std::atomic<char>::is_always_lock_free, "Fatal signal log snapshot requires lock-free atomics");
 static std::atomic<bool> g_webgpu_device_lost{false};
+static std::atomic<bool> g_webgpu_backend_disabled{false};
 
 static void snapshot_native_log(const char *message) {
     if (!message) message = "<null>";
     if (std::strstr(message, "Device lost") != nullptr ||
         std::strstr(message, "eglMakeCurrent failed with EGL_BAD_ACCESS") != nullptr) {
         g_webgpu_device_lost.store(true, std::memory_order_release);
+        g_webgpu_backend_disabled.store(true, std::memory_order_release);
     }
     size_t i = 0;
     for (; i + 1 < sizeof(g_native_last_log); ++i) {
@@ -1346,13 +1348,19 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
     g_active_model_path = stable_model_path;
     g_webgpu_device_lost.store(false, std::memory_order_release);
     append_native_trace((std::string("NATIVE_MODEL_LOAD_THREAD tid=") + std::to_string(static_cast<long>(syscall(SYS_gettid))) + " requestedGpuLayers=" + std::to_string((int)gpu_layers)).c_str());
+    const int effective_gpu_request = g_webgpu_backend_disabled.load(std::memory_order_acquire) ? 0 : static_cast<int>(gpu_layers);
+    if (gpu_layers != 0 && effective_gpu_request == 0) {
+        append_native_trace("NATIVE_WEBGPU_DISABLED_FOR_PROCESS reason=previous_device_lost action=cpu_only_until_process_restart");
+    }
     append_native_trace("DRAFT_FEATURE_REMOVED");
     const std::string preflight = gguf_preflight(path); checkpoint(preflight.c_str());
     ggml_backend_dev_t webgpu_device = find_webgpu_gpu_device();
     const bool universal_gles_rejects_compute = g_universal_gles_version_known && !g_universal_gles_compute_supported;
-    const bool gpu_available = g_webgpu_backend_loaded && webgpu_device != nullptr && gpu_layers != 0 && !universal_gles_rejects_compute;
+    const bool gpu_available = g_webgpu_backend_loaded && webgpu_device != nullptr && effective_gpu_request != 0 && !universal_gles_rejects_compute;
     std::string gpu_failure_reason = "gpu_not_requested_or_unavailable";
-    if (gpu_layers == 0) {
+    if (g_webgpu_backend_disabled.load(std::memory_order_acquire)) {
+        gpu_failure_reason = "webgpu_disabled_after_device_loss";
+    } else if (effective_gpu_request == 0) {
         gpu_failure_reason = "gpu_offload_disabled";
     } else if (universal_gles_rejects_compute) {
         gpu_failure_reason = "universal_gles_compute_not_supported";
@@ -1365,7 +1373,8 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
         gpu_failure_reason = "webgpu_no_gpu_device";
     }
     append_native_trace((std::string("NATIVE_EXECUTION_POLICY mode=WEBGPU_OPENGL_ES_COMPATIBILITY gpuRequested=") +
-        (gpu_layers != 0 ? "1" : "0") +
+        (effective_gpu_request != 0 ? "1" : "0") +
+        " originalGpuRequest=" + std::to_string((int)gpu_layers) +
         " webgpuAvailable=" + (gpu_available ? "1" : "0") +
         " glesComputeAvailable=" + (g_universal_gles_compute_supported ? "1" : "0") +
         " glesCapabilityKnown=" + (g_universal_gles_version_known ? "1" : "0") +
@@ -1381,7 +1390,7 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
     if (gpu_available) {
         gpu_attempted = true;
         llama_model_params gpu_params = llama_model_default_params();
-        const int effective_gpu_layers = gpu_layers == -1 ? 999 : gpu_layers;
+        const int effective_gpu_layers = effective_gpu_request == -1 ? 999 : effective_gpu_request;
         gpu_params.n_gpu_layers = effective_gpu_layers;
         gpu_params.load_mode = LLAMA_LOAD_MODE_NONE;
         gpu_params.check_tensors = false;
@@ -1426,7 +1435,7 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
             free_all();
         }
     } else {
-        append_native_trace("WEBGPU_ATTEMPT_SKIPPED reason=gpu_not_requested_or_compatibility_adapter_unavailable");
+        append_native_trace((std::string("WEBGPU_ATTEMPT_SKIPPED reason=") + gpu_failure_reason).c_str());
     }
 
     if (!runtime_ready) {
