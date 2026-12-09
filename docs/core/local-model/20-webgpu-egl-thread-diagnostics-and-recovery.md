@@ -41,15 +41,15 @@ GPU acceleration.
 
 1. Build the Android arm64 APK using the pinned AndroidX AAR metadata.
 2. Run LFM3 1.7B Q4_0 with GPU Layers -1 and Context 8192.
-3. Capture AIChatDawnEGL logcat entries and the native trace.
-4. Correlate CREATE_CONTEXT, MAKE_CURRENT, DESTROY_CONTEXT,
-   AI_CHAT_WEBGPU_GRAPH_THREAD and EGL_BAD_ACCESS. A recorded owner TID
-   different from the current TID is evidence of a cross-thread conflict
-   among the instrumented Dawn call sites.
+3. Open the in-app **عیب‌یابی** screen and copy the **گزارش کامل**. The
+   dedicated **لاگ داخلی EGL / WebGPU** section is included automatically;
+   no ADB, terminal, or external log viewer is needed.
+4. Correlate CONTEXT_CREATED, BIND_BEGIN, BIND_RESULT, SCOPE_LOCK,
+   CONTEXT_DESTROY, AI_CHAT_WEBGPU_GRAPH_THREAD and EGL_BAD_ACCESS. Compare
+   Linux TIDs and EGL handles to identify whether the same context is bound
+   concurrently or moved between worker threads without release.
 5. Confirm either successful GPU prefill/decode, or a logged CPU recovery
    followed by a successful CPU retry. Compare output with the CPU baseline.
-6. Only after the owner conflict is identified should a behavior-changing
-   Dawn threading fix be selected.
 
 
 ## In-app EGL diagnostics (no ADB required)
