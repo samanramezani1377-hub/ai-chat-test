@@ -91,6 +91,7 @@ data class RuntimeDiagnosticsSnapshot(
     val generationStartedAtMs: Long? = null,
     val trace: List<RuntimeTraceEvent> = emptyList(),
     val lastNativeEvent: String? = null,
+    val dawnEglTrace: String? = null,
     val openClProfile: OpenClGpuProfile? = null,
     val gpuDevice: GpuDeviceProfile? = null,
     val weightResidency: GpuWeightResidency? = null,
@@ -102,7 +103,7 @@ object RuntimeDiagnosticsStore {
     private val markerFile = File(System.getProperty("java.io.tmpdir") ?: ".", "ai-chat-last-native-event.txt")
     private val preflightFile = File(System.getProperty("java.io.tmpdir") ?: ".", "ai-chat-model-preflight.txt")
     private val nativeTraceFile = File(System.getProperty("java.io.tmpdir") ?: ".", "ai-chat-native-trace.txt")
-    private val state = MutableStateFlow(RuntimeDiagnosticsSnapshot(lastNativeEvent = readNativeDiagnostics(), openClProfile = readOpenClProfile(), gpuDevice = readGpuDevice(), weightResidency = readWeightResidency()))
+    private val state = MutableStateFlow(RuntimeDiagnosticsSnapshot(lastNativeEvent = readNativeDiagnostics(), dawnEglTrace = readDawnEglTrace(), openClProfile = readOpenClProfile(), gpuDevice = readGpuDevice(), weightResidency = readWeightResidency()))
     val snapshot: StateFlow<RuntimeDiagnosticsSnapshot> = state.asStateFlow()
 
     private fun lastNativeDiagnosticLines(text: String): String =
@@ -124,8 +125,27 @@ object RuntimeDiagnosticsStore {
     }
 
     fun refreshNativeEvent() {
-        state.value = state.value.copy(lastNativeEvent = readNativeDiagnostics(), openClProfile = readOpenClProfile(), gpuDevice = readGpuDevice(), weightResidency = readWeightResidency())
+        state.value = state.value.copy(
+            lastNativeEvent = readNativeDiagnostics(),
+            dawnEglTrace = readDawnEglTrace(),
+            openClProfile = readOpenClProfile(),
+            gpuDevice = readGpuDevice(),
+            weightResidency = readWeightResidency(),
+        )
     }
+
+    private fun readDawnEglTrace(): String? = runCatching {
+        if (!nativeTraceFile.isFile) return@runCatching null
+        extractDawnEglTrace(nativeTraceFile.readText())
+    }.getOrNull()
+
+    internal fun extractDawnEglTrace(text: String): String? =
+        text.lineSequence()
+            .filter { it.contains("AI_CHAT_DAWN_EGL_") }
+            .toList()
+            .takeLast(120)
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString("\n")
 
     fun recordTrace(type: RuntimeTraceEvent.Type, message: String? = null) {
         val current = state.value
