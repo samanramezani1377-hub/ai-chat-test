@@ -1358,7 +1358,7 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
     const bool universal_gles_rejects_compute = g_universal_gles_version_known && !g_universal_gles_compute_supported;
     const bool gpu_available = g_webgpu_backend_loaded && webgpu_device != nullptr && effective_gpu_request != 0 && !universal_gles_rejects_compute;
     std::string gpu_failure_reason = "gpu_not_requested_or_unavailable";
-    if (g_webgpu_backend_disabled.load(std::memory_order_acquire)) {
+    if (g_webgpu_backend_disabled.load(std::memory_order_acquire) && gpu_layers != 0) {
         gpu_failure_reason = "webgpu_disabled_after_device_loss";
     } else if (effective_gpu_request == 0) {
         gpu_failure_reason = "gpu_offload_disabled";
