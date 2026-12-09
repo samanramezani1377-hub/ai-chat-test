@@ -44,6 +44,8 @@ public:
     bool uses_qwen35_tokenizer() const noexcept;
     bool uses_nfc_tokenizer() const noexcept;
     std::string diagnostics() const;
+    void set_live_generation_stage(uint32_t stage) noexcept;
+    std::string live_generation_stage() const;
 
 private:
     Status read_last_token_logits(std::vector<float>& logits);
@@ -54,6 +56,8 @@ private:
 
     mutable std::mutex mutex_;
     std::atomic<bool> cancelled_{false};
+    // Lock-free progress snapshot: diagnostics can query this while generate() owns mutex_.
+    std::atomic<uint32_t> live_generation_stage_{0};
     std::unique_ptr<GpuEngine> engine_;
     std::unique_ptr<OperatorRegistry> operators_;
     std::unique_ptr<QuantizationRegistry> quantizations_;
