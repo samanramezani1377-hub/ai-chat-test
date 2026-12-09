@@ -1,108 +1,150 @@
-# Instrument the exact Dawn EGL implementation used by the pinned AndroidX AAR.
-# Diagnostics only: preserve EGL return values and leave EGL error consumption to Dawn.
-if (NOT DEFINED ai_chat_dawn_SOURCE_DIR OR NOT IS_DIRECTORY "${ai_chat_dawn_SOURCE_DIR}")
+# Patch the exact Dawn source revision extracted from the AndroidX WebGPU AAR.
+# EGL ownership is diagnosed at the actual ContextEGL bind path and at CheckEGL.
+if (NOT DEFINED ${ai_chat_dawn_SOURCE_DIR} OR NOT IS_DIRECTORY "${ai_chat_dawn_SOURCE_DIR}")
     message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: Dawn source directory is unavailable")
 endif()
-set(_ai_chat_dawn_egl_file "${ai_chat_dawn_SOURCE_DIR}/src/dawn/native/opengl/UtilsEGL.cpp")
-if (NOT EXISTS "${_ai_chat_dawn_egl_file}")
-    message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: pinned Dawn UtilsEGL.cpp is missing")
-endif()
-file(READ "${_ai_chat_dawn_egl_file}" _ai_chat_dawn_egl)
-if (NOT _ai_chat_dawn_egl MATCHES "AI_CHAT_DAWN_EGL_THREAD_DIAGNOSTICS_V1")
-    foreach(_required_symbol IN ITEMS "eglMakeCurrent(" "eglCreateContext(" "eglDestroyContext(" "namespace dawn")
-        string(FIND "${_ai_chat_dawn_egl}" "${_required_symbol}" _symbol_pos)
-        if (_symbol_pos EQUAL -1)
-            message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: expected anchor '${_required_symbol}' is missing")
-        endif()
-    endforeach()
-    string(REPLACE "eglMakeCurrent(" "ai_chat_trace_egl_make_current(" _ai_chat_dawn_egl "${_ai_chat_dawn_egl}")
-    string(REPLACE "eglCreateContext(" "ai_chat_trace_egl_create_context(" _ai_chat_dawn_egl "${_ai_chat_dawn_egl}")
-    string(REPLACE "eglDestroyContext(" "ai_chat_trace_egl_destroy_context(" _ai_chat_dawn_egl "${_ai_chat_dawn_egl}")
-    string(FIND "${_ai_chat_dawn_egl}" "namespace dawn" _ai_chat_namespace_pos)
-    string(SUBSTRING "${_ai_chat_dawn_egl}" 0 _ai_chat_namespace_pos _ai_chat_dawn_egl_before)
-    string(SUBSTRING "${_ai_chat_dawn_egl}" _ai_chat_namespace_pos -1 _ai_chat_dawn_egl_after)
-    set(_ai_chat_dawn_egl_helpers [=[
-#include <android/log.h>
-#include <cstdint>
-#include <mutex>
-#include <unordered_map>
-#include <sys/syscall.h>
-#include <unistd.h>
-namespace {
-std::mutex g_ai_chat_egl_owner_mutex;
-std::unordered_map<uintptr_t, long> g_ai_chat_egl_context_owners;
-template <typename T>
-static unsigned long long ai_chat_egl_handle(T handle) {
-    return static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(handle));
-}
-static EGLContext ai_chat_trace_egl_create_context(EGLDisplay display, EGLConfig config, EGLContext share_context, const EGLint * attributes) {
-    const long tid = static_cast<long>(syscall(SYS_gettid));
-    EGLContext context = ::eglCreateContext(display, config, share_context, attributes);
-    __android_log_print(ANDROID_LOG_WARN, "AIChatDawnEGL",
-        "AI_CHAT_DAWN_EGL_CREATE_CONTEXT tid=%ld display=%llx shareContext=%llx createdContext=%llx success=%d",
-        tid, ai_chat_egl_handle(display), ai_chat_egl_handle(share_context), ai_chat_egl_handle(context), context != EGL_NO_CONTEXT ? 1 : 0);
-    return context;
-}
-static EGLBoolean ai_chat_trace_egl_make_current(EGLDisplay display, EGLSurface draw, EGLSurface read, EGLContext context) {
-    const long tid = static_cast<long>(syscall(SYS_gettid));
-    const EGLDisplay prior_display = eglGetCurrentDisplay();
-    const EGLContext prior_context = eglGetCurrentContext();
-    const EGLSurface prior_draw = eglGetCurrentSurface(EGL_DRAW);
-    const EGLSurface prior_read = eglGetCurrentSurface(EGL_READ);
-    const uintptr_t requested_key = reinterpret_cast<uintptr_t>(context);
-    const uintptr_t prior_key = reinterpret_cast<uintptr_t>(prior_context);
-    long recorded_owner_tid = -1;
-    {
-        std::lock_guard<std::mutex> lock(g_ai_chat_egl_owner_mutex);
-        const auto owner = g_ai_chat_egl_context_owners.find(requested_key);
-        if (requested_key != 0 && owner != g_ai_chat_egl_context_owners.end()) recorded_owner_tid = owner->second;
-    }
-    const bool ownership_conflict = recorded_owner_tid >= 0 && recorded_owner_tid != tid;
-    const EGLBoolean result = ::eglMakeCurrent(display, draw, read, context);
-    const EGLContext current_after = eglGetCurrentContext();
-    if (result == EGL_TRUE) {
-        std::lock_guard<std::mutex> lock(g_ai_chat_egl_owner_mutex);
-        if (prior_key != 0 && prior_key != requested_key) {
-            const auto prior_owner = g_ai_chat_egl_context_owners.find(prior_key);
-            if (prior_owner != g_ai_chat_egl_context_owners.end() && prior_owner->second == tid) g_ai_chat_egl_context_owners.erase(prior_owner);
-        }
-        if (requested_key != 0) g_ai_chat_egl_context_owners[requested_key] = tid;
-        else if (prior_key != 0) {
-            const auto prior_owner = g_ai_chat_egl_context_owners.find(prior_key);
-            if (prior_owner != g_ai_chat_egl_context_owners.end() && prior_owner->second == tid) g_ai_chat_egl_context_owners.erase(prior_owner);
-        }
-    }
-    __android_log_print(ANDROID_LOG_WARN, "AIChatDawnEGL",
-        "AI_CHAT_DAWN_EGL_MAKE_CURRENT tid=%ld display=%llx requestedContext=%llx draw=%llx read=%llx priorDisplay=%llx priorContext=%llx priorDraw=%llx priorRead=%llx recordedOwnerTid=%ld ownershipConflict=%d result=%d currentAfter=%llx",
-        tid, ai_chat_egl_handle(display), ai_chat_egl_handle(context), ai_chat_egl_handle(draw), ai_chat_egl_handle(read),
-        ai_chat_egl_handle(prior_display), ai_chat_egl_handle(prior_context), ai_chat_egl_handle(prior_draw), ai_chat_egl_handle(prior_read),
-        recorded_owner_tid, ownership_conflict ? 1 : 0, result == EGL_TRUE ? 1 : 0, ai_chat_egl_handle(current_after));
-    return result;
-}
-static EGLBoolean ai_chat_trace_egl_destroy_context(EGLDisplay display, EGLContext context) {
-    const long tid = static_cast<long>(syscall(SYS_gettid));
-    const EGLBoolean result = ::eglDestroyContext(display, context);
-    if (result == EGL_TRUE) {
-        std::lock_guard<std::mutex> lock(g_ai_chat_egl_owner_mutex);
-        g_ai_chat_egl_context_owners.erase(reinterpret_cast<uintptr_t>(context));
-    }
-    __android_log_print(ANDROID_LOG_WARN, "AIChatDawnEGL",
-        "AI_CHAT_DAWN_EGL_DESTROY_CONTEXT tid=%ld display=%llx context=%llx success=%d",
-        tid, ai_chat_egl_handle(display), ai_chat_egl_handle(context), result == EGL_TRUE ? 1 : 0);
-    return result;
-}
-}  // namespace
-// AI_CHAT_DAWN_EGL_THREAD_DIAGNOSTICS_V1
-]=])
-    string(APPEND _ai_chat_dawn_egl_before "${_ai_chat_dawn_egl_helpers}")
-    set(_ai_chat_dawn_egl "${_ai_chat_dawn_egl_before}${_ai_chat_dawn_egl_after}")
-    file(WRITE "${_ai_chat_dawn_egl_file}" "${_ai_chat_dawn_egl}")
-endif()
-file(READ "${_ai_chat_dawn_egl_file}" _ai_chat_dawn_egl_verify)
-foreach(_required_marker IN ITEMS "AI_CHAT_DAWN_EGL_THREAD_DIAGNOSTICS_V1" "ai_chat_trace_egl_make_current(" "AI_CHAT_DAWN_EGL_MAKE_CURRENT" "recorded_owner_tid" "eglGetCurrentContext()")
-    string(FIND "${_ai_chat_dawn_egl_verify}" "${_required_marker}" _marker_pos)
-    if (_marker_pos EQUAL -1)
-        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics incomplete: '${_required_marker}'")
+set(_ai_chat_dawn_opengl_dir "${ai_chat_dawn_SOURCE_DIR}/src/dawn/native/opengl")
+set(_ai_chat_dawn_utils "${_ai_chat_dawn_opengl_dir}/UtilsEGL.cpp")
+set(_ai_chat_dawn_context "${_ai_chat_dawn_opengl_dir}/ContextEGL.cpp")
+set(_ai_chat_dawn_physical "${_ai_chat_dawn_opengl_dir}/PhysicalDeviceGL.cpp")
+foreach(_file IN ITEMS "${_ai_chat_dawn_utils}" "${_ai_chat_dawn_context}" "${_ai_chat_dawn_physical}")
+    if (NOT EXISTS "${_file}")
+        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: expected source is missing: ${_file}")
     endif()
 endforeach()
-message(STATUS "AI Chat: Dawn EGL context/thread ownership diagnostics enabled")
+
+file(READ "${_ai_chat_dawn_utils}" _utils_source)
+if (NOT _utils_source MATCHES "AI_CHAT_DAWN_EGL_ERROR_V1")
+    set(_utils_include "#include \"src/dawn/native/opengl/UtilsEGL.h\"")
+    string(FIND "${_utils_source}" "${_utils_include}" _utils_include_pos)
+    if (_utils_include_pos EQUAL -1)
+        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: UtilsEGL include anchor missing")
+    endif()
+    string(REPLACE "${_utils_include}" "${_utils_include}\n#include <android/log.h>\n#include <sys/syscall.h>\n#include <unistd.h>" _utils_source "${_utils_source}")
+    set(_error_anchor "    EGLint error = egl.GetError();")
+    string(FIND "${_utils_source}" "${_error_anchor}" _error_pos)
+    if (_error_pos EQUAL -1)
+        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: CheckEGL error anchor missing")
+    endif()
+    set(_error_instrumented [=[
+    EGLint error = egl.GetError();
+    __android_log_print(ANDROID_LOG_ERROR, "AIChatDawnEGL",
+        "AI_CHAT_DAWN_EGL_ERROR tid=%ld operation=%s error=%s code=%d currentContext=%p currentDisplay=%p drawSurface=%p readSurface=%p",
+        static_cast<long>(syscall(SYS_gettid)), context, EGLErrorAsString(error), error,
+        egl.GetCurrentContext(), egl.GetCurrentDisplay(),
+        egl.GetCurrentSurface(EGL_DRAW), egl.GetCurrentSurface(EGL_READ));
+    // AI_CHAT_DAWN_EGL_ERROR_V1
+]=])
+    string(REPLACE "${_error_anchor}" "${_error_instrumented}" _utils_source "${_utils_source}")
+    file(WRITE "${_ai_chat_dawn_utils}" "${_utils_source}")
+endif()
+
+file(READ "${_ai_chat_dawn_context}" _context_source)
+if (NOT _context_source MATCHES "AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V1")
+    set(_context_include "#include \"src/dawn/native/opengl/ContextEGL.h\"")
+    string(FIND "${_context_source}" "${_context_include}" _context_include_pos)
+    if (_context_include_pos EQUAL -1)
+        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: ContextEGL include anchor missing")
+    endif()
+    string(REPLACE "${_context_include}" "${_context_include}\n#include <android/log.h>\n#include <sys/syscall.h>\n#include <unistd.h>" _context_source "${_context_source}")
+
+    set(_bind_anchor "EGLBoolean success = display->egl->MakeCurrent(display->GetDisplay(), state.drawSurface,")
+    string(FIND "${_context_source}" "${_bind_anchor}" _bind_pos)
+    if (_bind_pos EQUAL -1)
+        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: MakeContextCurrent bind anchor missing")
+    endif()
+    set(_bind_instrumented [=[
+        __android_log_print(ANDROID_LOG_WARN, "AIChatDawnEGL",
+            "AI_CHAT_DAWN_EGL_BIND_BEGIN tid=%ld display=%p requestedContext=%p drawSurface=%p readSurface=%p priorContext=%p priorDraw=%p priorRead=%p",
+            static_cast<long>(syscall(SYS_gettid)), display->GetDisplay(), state.context,
+            state.drawSurface, state.readSurface, display->egl->GetCurrentContext(),
+            display->egl->GetCurrentSurface(EGL_DRAW), display->egl->GetCurrentSurface(EGL_READ));
+        EGLBoolean success = display->egl->MakeCurrent(display->GetDisplay(), state.drawSurface,
+]=])
+    string(REPLACE "${_bind_anchor}" "${_bind_instrumented}" _context_source "${_context_source}")
+
+    set(_bind_end_anchor "state.readSurface, state.context);")
+    string(FIND "${_context_source}" "${_bind_end_anchor}" _bind_end_pos)
+    if (_bind_end_pos EQUAL -1)
+        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: MakeContextCurrent bind end anchor missing")
+    endif()
+    set(_bind_end_instrumented [=[
+state.readSurface, state.context);
+        __android_log_print(ANDROID_LOG_WARN, "AIChatDawnEGL",
+            "AI_CHAT_DAWN_EGL_BIND_RESULT tid=%ld requestedContext=%p success=%d currentAfter=%p",
+            static_cast<long>(syscall(SYS_gettid)), state.context,
+            success == EGL_TRUE ? 1 : 0, display->egl->GetCurrentContext());
+]=])
+    string(REPLACE "${_bind_end_anchor}" "${_bind_end_instrumented}" _context_source "${_context_source}")
+
+    set(_scope_lock_anchor "    mLock = std::unique_lock<std::mutex>(mContext->mExclusiveMakeCurrentMutex);")
+    string(FIND "${_context_source}" "${_scope_lock_anchor}" _scope_lock_pos)
+    if (_scope_lock_pos EQUAL -1)
+        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: ScopedMakeCurrent lock anchor missing")
+    endif()
+    set(_scope_lock_instrumented [=[
+    mLock = std::unique_lock<std::mutex>(mContext->mExclusiveMakeCurrentMutex);
+    __android_log_print(ANDROID_LOG_WARN, "AIChatDawnEGL",
+        "AI_CHAT_DAWN_EGL_SCOPE_LOCK tid=%ld contextObject=%p eglContext=%p bindContextOnlyDuringUse=%d priorContext=%p",
+        static_cast<long>(syscall(SYS_gettid)), static_cast<void*>(mContext),
+        mContext->mState.context, mContext->mBindContextOnlyDuringUse ? 1 : 0,
+        mContext->mDisplay->egl->GetCurrentContext());
+]=])
+    string(REPLACE "${_scope_lock_anchor}" "${_scope_lock_instrumented}" _context_source "${_context_source}")
+
+    set(_deprecated_anchor "void ContextEGL::DeprecatedMakeCurrent() {")
+    string(FIND "${_context_source}" "${_deprecated_anchor}" _deprecated_pos)
+    if (_deprecated_pos EQUAL -1)
+        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: DeprecatedMakeCurrent anchor missing")
+    endif()
+    string(REPLACE "${_deprecated_anchor}" "${_deprecated_anchor}\n    __android_log_print(ANDROID_LOG_WARN, \"AIChatDawnEGL\", \"AI_CHAT_DAWN_EGL_DEPRECATED_MAKE_CURRENT tid=%ld contextObject=%p eglContext=%p\", static_cast<long>(syscall(SYS_gettid)), static_cast<void*>(this), mState.context);" _context_source "${_context_source}")
+
+    set(_create_anchor "    DAWN_TRY(CheckEGL(egl, mState.context != EGL_NO_CONTEXT, \"eglCreateContext\"));")
+    string(FIND "${_context_source}" "${_create_anchor}" _create_pos)
+    if (_create_pos EQUAL -1)
+        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: EGL context creation anchor missing")
+    endif()
+    string(REPLACE "${_create_anchor}" "    __android_log_print(ANDROID_LOG_WARN, \"AIChatDawnEGL\", \"AI_CHAT_DAWN_EGL_CONTEXT_CREATED tid=%ld context=%p display=%p\", static_cast<long>(syscall(SYS_gettid)), mState.context, mDisplay->GetDisplay());\n${_create_anchor}" _context_source "${_context_source}")
+
+    set(_destroy_anchor "        mDisplay->egl->DestroyContext(mDisplay->GetDisplay(), mState.context);")
+    string(FIND "${_context_source}" "${_destroy_anchor}" _destroy_pos)
+    if (_destroy_pos EQUAL -1)
+        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: EGL context destruction anchor missing")
+    endif()
+    string(REPLACE "${_destroy_anchor}" "        __android_log_print(ANDROID_LOG_WARN, \"AIChatDawnEGL\", \"AI_CHAT_DAWN_EGL_CONTEXT_DESTROY tid=%ld context=%p display=%p\", static_cast<long>(syscall(SYS_gettid)), mState.context, mDisplay->GetDisplay());\n${_destroy_anchor}" _context_source "${_context_source}")
+
+    string(APPEND _context_source "\n// AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V1\n")
+    file(WRITE "${_ai_chat_dawn_context}" "${_context_source}")
+endif()
+
+file(READ "${_ai_chat_dawn_physical}" _physical_source)
+if (NOT _physical_source MATCHES "AI_CHAT_DAWN_GL_CONTEXT_MIGRATION_V1")
+    set(_toggle_anchor "bool bindContextOnlyDuringUse = deviceToggles.IsEnabled(Toggle::GLMakeCurrentDuringUseOnly) ||\n                                     deviceToggles.IsEnabled(Toggle::GLDefer);")
+    string(FIND "${_physical_source}" "${_toggle_anchor}" _toggle_pos)
+    if (_toggle_pos EQUAL -1)
+        message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: GLMakeCurrentDuringUseOnly toggle anchor missing")
+    endif()
+    set(_toggle_replacement [=[
+    // Android GGML can enter Dawn from different native worker threads. Keep the
+    // EGL context current only inside Dawn scopes, then restore/unbind it.
+    const bool bindContextOnlyDuringUse = true;
+    // AI_CHAT_DAWN_GL_CONTEXT_MIGRATION_V1
+]=])
+    string(REPLACE "${_toggle_anchor}" "${_toggle_replacement}" _physical_source "${_physical_source}")
+    file(WRITE "${_ai_chat_dawn_physical}" "${_physical_source}")
+endif()
+
+foreach(_pair IN ITEMS
+        "${_ai_chat_dawn_utils}|AI_CHAT_DAWN_EGL_ERROR_V1"
+        "${_ai_chat_dawn_context}|AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V1"
+        "${_ai_chat_dawn_physical}|AI_CHAT_DAWN_GL_CONTEXT_MIGRATION_V1")
+    string(REPLACE "|" ";" _parts "${_pair}")
+    list(GET _parts 0 _path)
+    list(GET _parts 1 _marker)
+    file(READ "${_path}" _verify)
+    string(FIND "${_verify}" "${_marker}" _marker_pos)
+    if (_marker_pos EQUAL -1)
+        message(FATAL_ERROR "AI Chat Dawn EGL patch verification failed for ${_path}")
+    endif()
+endforeach()
+message(STATUS "AI Chat: Dawn EGL thread tracing and Android context migration policy enabled")
