@@ -1354,7 +1354,8 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
     }
     append_native_trace("DRAFT_FEATURE_REMOVED");
     const std::string preflight = gguf_preflight(path); checkpoint(preflight.c_str());
-    ggml_backend_dev_t webgpu_device = find_webgpu_gpu_device();
+    const bool webgpu_process_disabled = g_webgpu_backend_disabled.load(std::memory_order_acquire);
+    ggml_backend_dev_t webgpu_device = webgpu_process_disabled ? nullptr : find_webgpu_gpu_device();
     const bool universal_gles_rejects_compute = g_universal_gles_version_known && !g_universal_gles_compute_supported;
     const bool gpu_available = g_webgpu_backend_loaded && webgpu_device != nullptr && effective_gpu_request != 0 && !universal_gles_rejects_compute;
     std::string gpu_failure_reason = "gpu_not_requested_or_unavailable";
