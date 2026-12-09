@@ -1060,21 +1060,30 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeInit(JNIEnv *env, jc
 
     std::lock_guard<std::mutex> lock(g_backend_init_mutex);
     if (!g_backend_initialized) {
-        // Start the adapter's process-lifetime GLES context on its dedicated
-        // owner thread before backend registration. This remains capability
-        // discovery/self-test only; Dawn/GGML still executes model operations.
-        const auto universal_gpu_caps = ai_chat::gpu::probe_universal_gpu_adapter();
-        append_native_trace(universal_gpu_caps.diagnostic_line().c_str());
-        g_universal_gles_version_known =
-            universal_gpu_caps.egl_context_created && universal_gpu_caps.gles_major > 0;
-        g_universal_gles_compute_supported = universal_gpu_caps.gles_compute_supported &&
-            universal_gpu_caps.gles_compute_self_test_passed;
-        append_native_trace((std::string("UNIVERSAL_GPU_ADAPTER_STATUS compute=") +
-            (universal_gpu_caps.gles_compute_supported && universal_gpu_caps.gles_compute_self_test_passed
-                ? "verified" : (universal_gpu_caps.gles_compute_supported ? "self_test_failed" : "unavailable")) +
-            " eglContext=" + (universal_gpu_caps.egl_context_created ? "created" : "not_created") +
-            " computeSelfTest=" + (universal_gpu_caps.gles_compute_self_test_passed ? "passed" : "failed") +
-            " executionBackend=GGML_WEBGPU_DAWN").c_str());
+        // Temporary A/B isolation test: skip the independent persistent EGL/GLES
+        // capability probe while leaving Dawn's WebGPU/OpenGL ES backend enabled.
+        // If generation changes, the probe's separate EGL context/thread is implicated.
+        constexpr bool kDisableUniversalGlesProbeForEglIsolationTest = true;
+        if (kDisableUniversalGlesProbeForEglIsolationTest) {
+            g_universal_gles_version_known = false;
+            g_universal_gles_compute_supported = false;
+            append_native_trace((std::string("AI_CHAT_EGL_PROBE_ISOLATION_TEST_V1 status=DISABLED callerTid=") +
+                std::to_string(static_cast<long>(syscall(SYS_gettid))) +
+                " dawnWebGpuBackend=UNCHANGED").c_str());
+        } else {
+            const auto universal_gpu_caps = ai_chat::gpu::probe_universal_gpu_adapter();
+            append_native_trace(universal_gpu_caps.diagnostic_line().c_str());
+            g_universal_gles_version_known =
+                universal_gpu_caps.egl_context_created && universal_gpu_caps.gles_major > 0;
+            g_universal_gles_compute_supported = universal_gpu_caps.gles_compute_supported &&
+                universal_gpu_caps.gles_compute_self_test_passed;
+            append_native_trace((std::string("UNIVERSAL_GPU_ADAPTER_STATUS compute=") +
+                (universal_gpu_caps.gles_compute_supported && universal_gpu_caps.gles_compute_self_test_passed
+                    ? "verified" : (universal_gpu_caps.gles_compute_supported ? "self_test_failed" : "unavailable")) +
+                " eglContext=" + (universal_gpu_caps.egl_context_created ? "created" : "not_created") +
+                " computeSelfTest=" + (universal_gpu_caps.gles_compute_self_test_passed ? "passed" : "failed") +
+                " executionBackend=GGML_WEBGPU_DAWN").c_str());
+        }
         // Use the same portable OpenCL policy on every Android GPU vendor.
         // Do not force Q6_K kernel variants globally: let upstream choose the
         // supported implementation for the active OpenCL device.
