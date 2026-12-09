@@ -26,6 +26,7 @@ internal object NativeGpuEngine {
     @JvmStatic external fun nativeGpuEngineStop()
     @JvmStatic external fun nativeGpuEngineUnload()
     @JvmStatic external fun nativeGpuEngineDiagnostics(): String
+    @JvmStatic external fun nativeGpuEngineLiveGenerationStage(): String
 }
 
 /** Small public API consumed by the standalone test application. */
@@ -60,6 +61,9 @@ object GpuEngineTestApi {
 
     @JvmStatic
     fun diagnostics(): String = NativeGpuEngine.nativeGpuEngineDiagnostics()
+
+    @JvmStatic
+    fun liveGenerationStage(): String = NativeGpuEngine.nativeGpuEngineLiveGenerationStage()
 
     @JvmStatic
     fun unload() = NativeGpuEngine.nativeGpuEngineUnload()
