@@ -1442,7 +1442,7 @@ Java_com_woogit_aicore_runtime_android_NativeLlamaCpp_nativeLoad(JNIEnv *env, jc
 
         if (!runtime_ready) {
             append_native_trace((std::string("WEBGPU_ATTEMPT_FAILED reason=") + gpu_failure_reason +
-                " action=release_partial_state_and_retry_cpu").c_str());
+                " action=release_partial_state").c_str());
             free_all();
         }
     } else {
