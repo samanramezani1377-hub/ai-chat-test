@@ -1331,8 +1331,8 @@ static llama_model *load_model_android(const char *path, llama_model_params mp, 
     mp.check_tensors = false;
     mp.no_host = gpu;
 
-    // Prefer WebGPU when requested; on any load/residency/context failure the caller
-    // releases partial state and retries the same model on CPU.
+    // GPU-required activation is handled by nativeLoad and never silently falls
+    // back to CPU. This helper also loads the model for explicitly requested CPU mode.
     checkpoint(gpu ? "ANDROID_MODEL_LOAD_POLICY_WEBGPU_PREFERRED" : "ANDROID_MODEL_LOAD_POLICY_CPU_FALLBACK");
     checkpoint((std::string("ANDROID_MODEL_LOAD_PARAMS load_mode=") + llama_load_mode_name(mp.load_mode) +
         " check_tensors=" + (mp.check_tensors ? "1" : "0") +
