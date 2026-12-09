@@ -42,7 +42,7 @@ if (NOT _utils_source MATCHES "AI_CHAT_DAWN_EGL_ERROR_V2")
 endif()
 
 file(READ "${_ai_chat_dawn_context}" _context_source)
-if (NOT _context_source MATCHES "AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V2")
+if (NOT _context_source MATCHES "AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V3")
     set(_context_include "#include \"src/dawn/native/opengl/ContextEGL.h\"")
     string(FIND "${_context_source}" "${_context_include}" _context_include_pos)
     if (_context_include_pos EQUAL -1)
@@ -72,10 +72,16 @@ if (NOT _context_source MATCHES "AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V2")
     endif()
     set(_bind_end_instrumented [=[
 state.readSurface, state.context);
+        // eglGetError must be read immediately after a failed eglMakeCurrent;
+        // later EGL calls may consume or replace the thread-local error.
+        EGLint bindError = EGL_SUCCESS;
+        if (success != EGL_TRUE) {
+            bindError = display->egl->GetError();
+        }
         __android_log_print(ANDROID_LOG_WARN, "AIChatDawnEGL",
-            "AI_CHAT_DAWN_EGL_BIND_RESULT tid=%ld requestedContext=%p success=%d currentAfter=%p",
+            "AI_CHAT_DAWN_EGL_BIND_RESULT_V2 tid=%ld requestedContext=%p success=%d eglError=%d currentAfter=%p",
             static_cast<long>(syscall(SYS_gettid)), state.context,
-            success == EGL_TRUE ? 1 : 0, display->egl->GetCurrentContext());
+            success == EGL_TRUE ? 1 : 0, bindError, display->egl->GetCurrentContext());
 ]=])
     string(REPLACE "${_bind_end_anchor}" "${_bind_end_instrumented}" _context_source "${_context_source}")
 
@@ -115,16 +121,20 @@ state.readSurface, state.context);
     endif()
     string(REPLACE "${_destroy_anchor}" "        __android_log_print(ANDROID_LOG_WARN, \"AIChatDawnEGL\", \"AI_CHAT_DAWN_EGL_CONTEXT_DESTROY tid=%ld context=%p display=%p\", static_cast<long>(syscall(SYS_gettid)), mState.context, mDisplay->GetDisplay());\n${_destroy_anchor}" _context_source "${_context_source}")
 
-    string(APPEND _context_source "\n// AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V2\n")
+    string(APPEND _context_source "\n// AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V3\n")
     file(WRITE "${_ai_chat_dawn_context}" "${_context_source}")
 endif()
 
 file(READ "${_ai_chat_dawn_physical}" _physical_source)
-# This pinned Dawn revision already passes bindContextOnlyDuringUse=true
-# when creating the OpenGL ES PhysicalDevice context. Verify that invariant
-# instead of rewriting a version-specific toggle expression.
+# The temporary PhysicalDevice context is scoped by construction, but the
+# actual Device context is controlled by a device-stage Dawn toggle. Verify both
+# source paths: a comment on the temporary context alone is not sufficient.
 if (NOT _physical_source MATCHES "bindContextOnlyDuringUse\\*/ true")
-    message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: pinned PhysicalDeviceGL must create a scoped EGL context")
+    message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: temporary PhysicalDevice context must be scoped")
+endif()
+string(FIND "${_physical_source}" "bindContextOnlyDuringUse = deviceToggles.IsEnabled(Toggle::GLAllowContextOnMultiThreads)" _device_context_toggle_pos)
+if (_device_context_toggle_pos EQUAL -1)
+    message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: actual Device context must honor GLAllowContextOnMultiThreads")
 endif()
 
 foreach(_pair IN ITEMS
