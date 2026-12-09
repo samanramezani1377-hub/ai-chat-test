@@ -894,7 +894,11 @@ static jint native_generate_once(
             append_native_trace((std::string("NATIVE_GENERATE_PREFILL_FAILED code=") + std::to_string(decode_result) +
                 " offset=" + std::to_string(prompt_offset) + " count=" + std::to_string(count)).c_str());
             g_cached_prompt_tokens.clear();
-            llama_memory_clear(memory, true);
+            if (g_webgpu_device_lost.load(std::memory_order_acquire)) {
+                append_native_trace("NATIVE_PREFILL_FAILURE_MEMORY_CLEAR_SKIPPED reason=webgpu_device_lost");
+            } else {
+                llama_memory_clear(memory, true);
+            }
             checkpoint("NATIVE_GENERATE_PREFILL_FAILED_CACHE_RESET");
             result = 10;
             break;
@@ -1034,7 +1038,11 @@ static jint native_generate_once(
                 append_native_trace((std::string("NATIVE_GENERATE_DECODE_FAILED code=") + std::to_string(decode_result) +
                     " generated=" + std::to_string(generated)).c_str());
                 g_cached_prompt_tokens.clear();
-                llama_memory_clear(memory, true);
+                if (g_webgpu_device_lost.load(std::memory_order_acquire)) {
+                    append_native_trace("NATIVE_DECODE_FAILURE_MEMORY_CLEAR_SKIPPED reason=webgpu_device_lost");
+                } else {
+                    llama_memory_clear(memory, true);
+                }
                 checkpoint("NATIVE_GENERATE_DECODE_FAILED_CACHE_RESET");
                 result = 10;
                 stop_reason = "DECODE_ERROR";
