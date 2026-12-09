@@ -1,6 +1,6 @@
 # Instrument the exact Dawn EGL implementation used by the pinned AndroidX AAR.
 # Diagnostics only: preserve EGL return values and leave EGL error consumption to Dawn.
-if (NOT DEFINED ${ai_chat_dawn_SOURCE_DIR} OR NOT IS_DIRECTORY "${ai_chat_dawn_SOURCE_DIR}")
+if (NOT DEFINED ai_chat_dawn_SOURCE_DIR OR NOT IS_DIRECTORY "${ai_chat_dawn_SOURCE_DIR}")
     message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: Dawn source directory is unavailable")
 endif()
 set(_ai_chat_dawn_egl_file "${ai_chat_dawn_SOURCE_DIR}/src/dawn/native/opengl/UtilsEGL.cpp")
@@ -94,7 +94,7 @@ static EGLBoolean ai_chat_trace_egl_destroy_context(EGLDisplay display, EGLConte
 }  // namespace
 // AI_CHAT_DAWN_EGL_THREAD_DIAGNOSTICS_V1
 ]=])
-    string(APPEND "${_ai_chat_dawn_egl_before}" "${_ai_chat_dawn_egl_helpers}")
+    string(APPEND _ai_chat_dawn_egl_before "${_ai_chat_dawn_egl_helpers}")
     set(_ai_chat_dawn_egl "${_ai_chat_dawn_egl_before}${_ai_chat_dawn_egl_after}")
     file(WRITE "${_ai_chat_dawn_egl_file}" "${_ai_chat_dawn_egl}")
 endif()
