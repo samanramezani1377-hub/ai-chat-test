@@ -258,10 +258,11 @@ jobs:
           grep -q 'NATIVE_EXECUTION_POLICY mode=WEBGPU_OPENGL_ES_COMPATIBILITY' core/runtime-android/src/main/cpp/native_runtime.cpp
           grep -q 'WEBGPU_STATIC_REGISTRATION' core/runtime-android/src/main/cpp/native_runtime.cpp
           grep -q 'WEBGPU_MODEL_RESIDENCY_VALIDATED' core/runtime-android/src/main/cpp/native_runtime.cpp
-          grep -q 'wholeModelCpuFallback=enabled' core/runtime-android/src/main/cpp/native_runtime.cpp
           grep -q 'WEBGPU_ATTEMPT_FAILED reason=' core/runtime-android/src/main/cpp/native_runtime.cpp
-          grep -q 'CPU_FALLBACK_STARTED gpuAttempted=' core/runtime-android/src/main/cpp/native_runtime.cpp
-          grep -q 'CPU_FALLBACK_FAILED reason=' core/runtime-android/src/main/cpp/native_runtime.cpp
+          # GPU-required mode must stop on GPU failure; explicit CPU mode remains separate.
+          grep -q 'action=stop_without_cpu_fallback' core/runtime-android/src/main/cpp/native_runtime.cpp
+          grep -q 'cpuFallbackAllowed=0' core/runtime-android/src/main/cpp/native_runtime.cpp
+          grep -q 'wholeModelCpuFallbackAllowed=0' core/runtime-android/src/main/cpp/native_runtime.cpp
           grep -q 'WEBGPU_MODEL_RESIDENCY_POLICY mode=' core/runtime-android/src/main/cpp/native_runtime.cpp
           grep -q 'NATIVE_EXECUTION_PROFILE mode=' core/runtime-android/src/main/cpp/native_runtime_android_safe.cpp
           grep -q 'AI_CHAT_BACKEND_ASSIGNMENT_TRACE_V3' core/runtime-android/src/main/cpp/cmake/patch_backend_assignment_trace.cmake
