@@ -4,7 +4,55 @@ set(AI_CHAT_WEBGPU_SOURCE "${llama_cpp_SOURCE_DIR}/ggml/src/ggml-webgpu/ggml-web
 if (NOT EXISTS "${AI_CHAT_WEBGPU_SOURCE}")
     message(FATAL_ERROR "Pinned llama.cpp revision does not contain the GGML WebGPU backend")
 endif()
-file(READ "${AI_CHAT_WEBGPU_SOURCE}" AI_CHAT_WEBGPU_SOURCE_TEXT)
+file(READ "\${AI_CHAT_WEBGPU_SOURCE}" AI_CHAT_WEBGPU_SOURCE_TEXT)
+
+# The Dawn PhysicalDevice probe creates its temporary EGL context with
+# bindContextOnlyDuringUse=true, but the actual Device context follows the
+# device-stage GLAllowContextOnMultiThreads toggle. GGML's native WebGPU
+# request must enable that toggle too, otherwise the real context remains
+# permanently current on its creation thread and worker-thread binds fail.
+string(FIND "\${AI_CHAT_WEBGPU_SOURCE_TEXT}" "AI_CHAT_ANDROID_EGL_CONTEXT_MULTI_THREAD_V1" AI_CHAT_WEBGPU_EGL_CONTEXT_TOGGLE_PATCHED)
+if (AI_CHAT_WEBGPU_EGL_CONTEXT_TOGGLE_PATCHED EQUAL -1)
+    set(AI_CHAT_WEBGPU_EGL_DEVICE_TOGGLE_ANCHOR [=[
+    const char * const          deviceEnabledToggles[]  = { "disable_robustness", "disable_workgroup_init",
+                                                            "disable_polyfills_on_integer_div_and_mod" };
+    const char * const          deviceDisabledToggles[] = { "timestamp_quantization" };
+    wgpu::DawnTogglesDescriptor deviceTogglesDesc;
+    deviceTogglesDesc.enabledToggles      = deviceEnabledToggles;
+    deviceTogglesDesc.enabledToggleCount  = 3;
+    deviceTogglesDesc.disabledToggles     = deviceDisabledToggles;
+    deviceTogglesDesc.disabledToggleCount = 1;
+
+    dev_desc.nextInChain = &deviceTogglesDesc;
+]=])
+    set(AI_CHAT_WEBGPU_EGL_DEVICE_TOGGLE_REPLACEMENT [=[
+    const char * const          deviceEnabledToggles[]  = { "disable_robustness", "disable_workgroup_init",
+                                                            "disable_polyfills_on_integer_div_and_mod", "gl_allow_context_on_multi_threads" };
+    const char * const          deviceDisabledToggles[] = { "timestamp_quantization" };
+    wgpu::DawnTogglesDescriptor deviceTogglesDesc;
+    deviceTogglesDesc.enabledToggles      = deviceEnabledToggles;
+    deviceTogglesDesc.enabledToggleCount  = 4;
+    deviceTogglesDesc.disabledToggles     = deviceDisabledToggles;
+    deviceTogglesDesc.disabledToggleCount = 1;
+
+    dev_desc.nextInChain = &deviceTogglesDesc;
+    // AI_CHAT_ANDROID_EGL_CONTEXT_MULTI_THREAD_V1
+    GGML_LOG_INFO("AI_CHAT_WEBGPU_EGL_CONTEXT_POLICY toggle=gl_allow_context_on_multi_threads enabled=1\n");
+]=])
+    string(FIND "\${AI_CHAT_WEBGPU_SOURCE_TEXT}" "\${AI_CHAT_WEBGPU_EGL_DEVICE_TOGGLE_ANCHOR}" AI_CHAT_WEBGPU_EGL_DEVICE_TOGGLE_ANCHOR_POS)
+    if (AI_CHAT_WEBGPU_EGL_DEVICE_TOGGLE_ANCHOR_POS EQUAL -1)
+        message(FATAL_ERROR "Pinned GGML WebGPU device toggle block changed; refusing to skip Android EGL multi-thread context policy")
+    endif()
+    string(REPLACE
+        "\${AI_CHAT_WEBGPU_EGL_DEVICE_TOGGLE_ANCHOR}"
+        "\${AI_CHAT_WEBGPU_EGL_DEVICE_TOGGLE_REPLACEMENT}"
+        AI_CHAT_WEBGPU_SOURCE_TEXT "\${AI_CHAT_WEBGPU_SOURCE_TEXT}")
+endif()
+string(FIND "\${AI_CHAT_WEBGPU_SOURCE_TEXT}" "\"gl_allow_context_on_multi_threads\"" AI_CHAT_WEBGPU_EGL_DEVICE_TOGGLE_VERIFY)
+string(FIND "\${AI_CHAT_WEBGPU_SOURCE_TEXT}" "deviceTogglesDesc.enabledToggleCount  = 4;" AI_CHAT_WEBGPU_EGL_DEVICE_TOGGLE_COUNT_VERIFY)
+if (AI_CHAT_WEBGPU_EGL_DEVICE_TOGGLE_VERIFY EQUAL -1 OR AI_CHAT_WEBGPU_EGL_DEVICE_TOGGLE_COUNT_VERIFY EQUAL -1)
+    message(FATAL_ERROR "Dawn device-stage GLAllowContextOnMultiThreads toggle was not enabled")
+endif()
 string(FIND "${AI_CHAT_WEBGPU_SOURCE_TEXT}" "wgpu::RequestAdapterOptions options = {};" AI_CHAT_WEBGPU_OPTIONS_POS)
 if (AI_CHAT_WEBGPU_OPTIONS_POS EQUAL -1)
     message(FATAL_ERROR "Could not locate GGML WebGPU adapter options in pinned source")
