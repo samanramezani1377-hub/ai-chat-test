@@ -1085,6 +1085,7 @@ static jint native_generate_once(
         (g_gpu && g_webgpu_backend_loaded ? "WEBGPU_GPU_WITH_SCHEDULER_CPU_OPS" : "CPU_EXPLICIT") +
         " gpuBackendRegistered=" + (g_webgpu_backend_loaded ? "1" : "0") +
         " selectedBackend=" + (g_gpu && g_webgpu_backend_loaded ? "WEBGPU" : "CPU") +
+        " fallbackReason=" + (g_gpu && g_webgpu_backend_loaded ? "none" : "not_applicable") +
         " fallbackPolicy=ggml_scheduler wholeModelCpuFallbackAllowed=0" +
         " decodeSteps=" + std::to_string(g_decode_profile.token_steps) +
         " decodeWallMs=" + std::to_string(g_decode_profile.decode_ms) +
