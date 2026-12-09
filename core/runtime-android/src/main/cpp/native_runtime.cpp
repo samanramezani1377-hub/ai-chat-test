@@ -57,6 +57,7 @@ static_assert(std::atomic<char>::is_always_lock_free, "Fatal signal phase snapsh
  // signal handler can preserve the diagnostic immediately preceding SIGABRT.
 static std::atomic<char> g_native_last_log[768]{};
 static_assert(std::atomic<char>::is_always_lock_free, "Fatal signal log snapshot requires lock-free atomics");
+static std::atomic<bool> g_webgpu_device_lost{false};
 
 static void snapshot_native_log(const char *message) {
     if (!message) message = "<null>";
@@ -77,7 +78,6 @@ static std::mutex g_backend_init_mutex;
 static bool g_backend_initialized = false;
 static bool g_gpu_backend_loaded = false;
 static bool g_webgpu_backend_loaded = false;
-static std::atomic<bool> g_webgpu_device_lost{false};
 static std::string g_active_model_path;
 static uint32_t g_context_length = 0;
 static bool g_universal_gles_version_known = false;
