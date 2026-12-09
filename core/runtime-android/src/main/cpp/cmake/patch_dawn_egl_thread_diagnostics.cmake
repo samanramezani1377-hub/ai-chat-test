@@ -16,13 +16,13 @@ foreach(_file IN ITEMS "${_ai_chat_dawn_utils}" "${_ai_chat_dawn_context}" "${_a
 endforeach()
 
 file(READ "${_ai_chat_dawn_utils}" _utils_source)
-if (NOT _utils_source MATCHES "AI_CHAT_DAWN_EGL_ERROR_V1")
+if (NOT _utils_source MATCHES "AI_CHAT_DAWN_EGL_ERROR_V2")
     set(_utils_include "#include \"src/dawn/native/opengl/UtilsEGL.h\"")
     string(FIND "${_utils_source}" "${_utils_include}" _utils_include_pos)
     if (_utils_include_pos EQUAL -1)
         message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: UtilsEGL include anchor missing")
     endif()
-    string(REPLACE "${_utils_include}" "${_utils_include}\n#include <android/log.h>\n#include <sys/syscall.h>\n#include <unistd.h>" _utils_source "${_utils_source}")
+    string(REPLACE "${_utils_include}" "${_utils_include}\n#include <cstdarg>\n#include <cstdio>\n#include <sys/syscall.h>\n#include <unistd.h>\nextern "C" void ai_chat_dawn_egl_trace(const char *message);\nstatic void AIChatDawnEglLog(const char *format, ...) {\n    char message[768];\n    va_list args;\n    va_start(args, format);\n    std::vsnprintf(message, sizeof(message), format, args);\n    va_end(args);\n    ai_chat_dawn_egl_trace(message);\n}\n#define __android_log_print(priority, tag, ...) AIChatDawnEglLog(__VA_ARGS__)\n#include <sys/syscall.h>\n#include <unistd.h>" _utils_source "${_utils_source}")
     set(_error_anchor "    EGLint error = egl.GetError();")
     string(FIND "${_utils_source}" "${_error_anchor}" _error_pos)
     if (_error_pos EQUAL -1)
@@ -35,20 +35,20 @@ if (NOT _utils_source MATCHES "AI_CHAT_DAWN_EGL_ERROR_V1")
         static_cast<long>(syscall(SYS_gettid)), context, EGLErrorAsString(error), error,
         egl.GetCurrentContext(), egl.GetCurrentDisplay(),
         egl.GetCurrentSurface(EGL_DRAW), egl.GetCurrentSurface(EGL_READ));
-    // AI_CHAT_DAWN_EGL_ERROR_V1
+    // AI_CHAT_DAWN_EGL_ERROR_V2
 ]=])
     string(REPLACE "${_error_anchor}" "${_error_instrumented}" _utils_source "${_utils_source}")
     file(WRITE "${_ai_chat_dawn_utils}" "${_utils_source}")
 endif()
 
 file(READ "${_ai_chat_dawn_context}" _context_source)
-if (NOT _context_source MATCHES "AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V1")
+if (NOT _context_source MATCHES "AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V2")
     set(_context_include "#include \"src/dawn/native/opengl/ContextEGL.h\"")
     string(FIND "${_context_source}" "${_context_include}" _context_include_pos)
     if (_context_include_pos EQUAL -1)
         message(FATAL_ERROR "AI Chat Dawn EGL diagnostics: ContextEGL include anchor missing")
     endif()
-    string(REPLACE "${_context_include}" "${_context_include}\n#include <android/log.h>\n#include <sys/syscall.h>\n#include <unistd.h>" _context_source "${_context_source}")
+    string(REPLACE "${_context_include}" "${_context_include}\n#include <cstdarg>\n#include <cstdio>\n#include <sys/syscall.h>\n#include <unistd.h>\nextern "C" void ai_chat_dawn_egl_trace(const char *message);\nstatic void AIChatDawnEglLog(const char *format, ...) {\n    char message[768];\n    va_list args;\n    va_start(args, format);\n    std::vsnprintf(message, sizeof(message), format, args);\n    va_end(args);\n    ai_chat_dawn_egl_trace(message);\n}\n#define __android_log_print(priority, tag, ...) AIChatDawnEglLog(__VA_ARGS__)\n#include <sys/syscall.h>\n#include <unistd.h>" _context_source "${_context_source}")
 
     set(_bind_anchor "EGLBoolean success = display->egl->MakeCurrent(display->GetDisplay(), state.drawSurface,")
     string(FIND "${_context_source}" "${_bind_anchor}" _bind_pos)
@@ -115,7 +115,7 @@ state.readSurface, state.context);
     endif()
     string(REPLACE "${_destroy_anchor}" "        __android_log_print(ANDROID_LOG_WARN, \"AIChatDawnEGL\", \"AI_CHAT_DAWN_EGL_CONTEXT_DESTROY tid=%ld context=%p display=%p\", static_cast<long>(syscall(SYS_gettid)), mState.context, mDisplay->GetDisplay());\n${_destroy_anchor}" _context_source "${_context_source}")
 
-    string(APPEND _context_source "\n// AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V1\n")
+    string(APPEND _context_source "\n// AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V2\n")
     file(WRITE "${_ai_chat_dawn_context}" "${_context_source}")
 endif()
 
@@ -137,8 +137,8 @@ if (NOT _physical_source MATCHES "AI_CHAT_DAWN_GL_CONTEXT_MIGRATION_V1")
 endif()
 
 foreach(_pair IN ITEMS
-        "${_ai_chat_dawn_utils}|AI_CHAT_DAWN_EGL_ERROR_V1"
-        "${_ai_chat_dawn_context}|AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V1"
+        "${_ai_chat_dawn_utils}|AI_CHAT_DAWN_EGL_ERROR_V2"
+        "${_ai_chat_dawn_context}|AI_CHAT_DAWN_EGL_CONTEXT_TRACE_V2"
         "${_ai_chat_dawn_physical}|AI_CHAT_DAWN_GL_CONTEXT_MIGRATION_V1")
     string(REPLACE "|" ";" _parts "${_pair}")
     list(GET _parts 0 _path)
