@@ -358,11 +358,13 @@ Java_com_samanramezani_gpuengine_NativeGpuEngine_nativeGpuEngineGenerate(
         if (max_tokens <= 0)
             return static_cast<jint>(ai_chat::gpu_engine::StatusCode::InvalidArgument);
         auto& session = ai_chat::gpu_engine::gpu_inference_session();
+        session.set_live_generation_stage(1);
         const bool qwen35_tokenizer = session.uses_qwen35_tokenizer();
         const bool nfc_tokenizer = session.uses_nfc_tokenizer();
         const std::string prompt_text = nfc_tokenizer
             ? ai_chat::gpu_engine::normalized_java_text(env, prompt)
             : ai_chat::gpu_engine::from_java_string(env, prompt);
+        session.set_live_generation_stage(2);
         std::unique_ptr<ai_chat::gpu_engine::ScopedQwen35UnicodeCategories> unicode_categories;
         if (qwen35_tokenizer) {
             unicode_categories = std::make_unique<ai_chat::gpu_engine::ScopedQwen35UnicodeCategories>(
@@ -462,6 +464,17 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_samanramezani_gpuengine_NativeGpuEngine_nativeGpuEngineUnload(
         JNIEnv*, jclass) {
     ai_chat::gpu_engine::gpu_inference_session().unload();
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_samanramezani_gpuengine_NativeGpuEngine_nativeGpuEngineLiveGenerationStage(
+        JNIEnv* env, jclass) {
+    try {
+        const std::string stage = ai_chat::gpu_engine::gpu_inference_session().live_generation_stage();
+        return env->NewStringUTF(stage.c_str());
+    } catch (...) {
+        return env->NewStringUTF("stage_query_failed");
+    }
 }
 
 extern "C" JNIEXPORT jstring JNICALL
