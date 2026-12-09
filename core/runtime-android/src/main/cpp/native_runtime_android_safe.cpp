@@ -1203,7 +1203,7 @@ static jint native_generate_once(
         " decodeMs=" + std::to_string(decode_ms) +
         " decodeTokensPerSec=" + std::to_string(decode_tokens_per_sec) +
         " streamChunkTokens=" + std::to_string(kStreamChunkTokens)).c_str());
-    g_native_last_generate_token_steps = g_decode_profile.token_steps;
+    g_native_last_generate_token_steps = static_cast<int>(generated);
     checkpoint(result == 0 ? "NATIVE_GENERATE_RETURNED_SUCCESS" : "NATIVE_GENERATE_RETURNED_FAILURE");
     return result;
 }
