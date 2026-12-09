@@ -8,6 +8,26 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class RuntimeDiagnosticsOpenClProfileTest {
+
+    @Test
+    fun `extracts only recent Dawn EGL events for the in-app diagnostic report`() {
+        val trace = """
+            NATIVE_INIT_STARTED
+            AI_CHAT_DAWN_EGL_CONTEXT_CREATED tid=101 context=0x1 display=0x2
+            ordinary ggml log
+            AI_CHAT_DAWN_EGL_BIND_RESULT tid=102 requestedContext=0x1 success=0 currentAfter=0x0
+            AI_CHAT_DAWN_EGL_ERROR tid=102 operation=eglMakeCurrent error=EGL_BAD_ACCESS code=0x3002
+        """.trimIndent()
+
+        val result = RuntimeDiagnosticsStore.extractDawnEglTrace(trace)
+
+        assertNotNull(result)
+        assertTrue(result.contains("AI_CHAT_DAWN_EGL_CONTEXT_CREATED"))
+        assertTrue(result.contains("AI_CHAT_DAWN_EGL_BIND_RESULT"))
+        assertTrue(result.contains("EGL_BAD_ACCESS"))
+        assertFalse(result.contains("ordinary ggml log"))
+    }
+
     @Test
     fun `only associates legacy OpenCL profile with an active OpenCL backend`() {
         assertTrue(
