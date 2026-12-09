@@ -135,6 +135,15 @@ internal data class RuntimeDiagnostic(
 
 internal fun RuntimeDiagnostic.report(): String = buildString {
     val perf = nativePerformance
+    val executionMode = nativeExecutionValue("mode")
+    val selectedBackend = nativeExecutionValue("selectedBackend")
+        ?: when (executionMode?.uppercase()) {
+            "CPU_FALLBACK" -> "CPU"
+            "WEBGPU", "WEBGPU_OPENGL_ES_COMPATIBILITY" -> "WEBGPU"
+            "OPENCL" -> "OPENCL"
+            else -> "N/A"
+        }
+    val fallbackReason = nativeExecutionValue("fallbackReason") ?: "N/A"
     appendLine("AI Chat Test — Runtime Diagnostic Report")
     appendLine()
     appendLine("Model: ${model?.displayName ?: "N/A"}")
@@ -142,7 +151,12 @@ internal fun RuntimeDiagnostic.report(): String = buildString {
     appendLine("Quantization: ${model?.quantization ?: "N/A"}")
     appendLine("Runtime: ${runtime.name}")
     appendLine("Runtime Version: ${runtime.version}")
-    appendLine("Backend: ${runtime.backend ?: "N/A"}")
+    appendLine("Runtime Backend Label (not proof of actual execution): ${runtime.backend ?: "N/A"}")
+    appendLine("Selected Execution Backend: $selectedBackend")
+    appendLine("Execution Mode: ${executionMode ?: "N/A"}")
+    appendLine("GPU Fallback Reason: $fallbackReason")
+    appendLine("WebGPU Backend Registered: ${nativeExecutionValue("gpuBackendRegistered") ?: "N/A"}")
+    appendLine("WebGPU Device Available: ${nativeExecutionValue("webgpuDeviceAvailable") ?: "N/A"}")
     appendLine("Threads: ${runtime.threads ?: "N/A"}")
     appendLine("GPU Layers: ${runtime.gpuLayers ?: "N/A"}")
     appendLine("Context: ${runtime.contextLength ?: "N/A"}")
@@ -180,7 +194,9 @@ internal fun RuntimeDiagnostic.report(): String = buildString {
     appendLine("Host Tensor Memory: ${weightResidency?.hostTensorMiB?.let { "%.1f MiB".format(it) } ?: "N/A"}")
     appendLine()
     appendLine("===== CPU / GPU EXECUTION POLICY =====")
-    appendLine("Execution Mode: ${nativeExecutionValue("mode") ?: "N/A"}")
+    appendLine("Selected Execution Backend: $selectedBackend")
+    appendLine("Execution Mode: ${executionMode ?: "N/A"}")
+    appendLine("GPU Fallback Reason: $fallbackReason")
     appendLine("WebGPU Backend Registered: ${nativeExecutionValue("gpuBackendRegistered") ?: "N/A"}")
     appendLine("CPU Measured Subtotal (sampling + logits + callbacks): ${nativeExecutionValue("cpuMeasuredSubtotalMs")?.let { "$it ms" } ?: "N/A"}")
     appendLine("WebGPU kernel timings: not yet separately instrumented; do not equate with decode wall time.")
