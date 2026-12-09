@@ -484,7 +484,8 @@ class MainActivity : Activity() {
                     }
                     if (watchdogRunning.get()) {
                         val elapsed = (System.nanoTime() - startedAt) / 1_000_000L
-                        appendLog("GPU_GENERATION_HEARTBEAT elapsed_ms=$elapsed stage=native_generate_call_in_progress")
+                        val nativeStage = runCatching { GpuEngineTestApi.liveGenerationStage() }.getOrDefault("stage_query_failed")
+                        appendLog("GPU_GENERATION_HEARTBEAT elapsed_ms=$elapsed native_stage=$nativeStage")
                     }
                 }
             }
