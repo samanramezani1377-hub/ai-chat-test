@@ -361,7 +361,7 @@ string(FIND "${AI_CHAT_WEBGPU_SHADER_LIB_TEXT}" "AI_CHAT_NO_SHADER_F16_QUANTIZED
 if (AI_CHAT_WEBGPU_QUANTIZED_GEMM_PIPELINE_PATCHED EQUAL -1)
     ai_chat_replace_once(AI_CHAT_WEBGPU_SHADER_LIB_TEXT
         "bool        supports_subgroups       = false;"
-        "bool        supports_shader_f16      = true;\n    bool        supports_subgroups       = false;"
+        "bool        supports_shader_f16      = false;\n    bool        supports_subgroups       = false;"
         "shader library ShaderF16 capability field")
     ai_chat_replace_once(AI_CHAT_WEBGPU_SHADER_LIB_TEXT
         "key.use_subgroup_matrix = context.supports_subgroup_matrix;"
@@ -369,8 +369,12 @@ if (AI_CHAT_WEBGPU_QUANTIZED_GEMM_PIPELINE_PATCHED EQUAL -1)
         "disable F16 subgroup matrix path without ShaderF16")
     ai_chat_replace_once(AI_CHAT_WEBGPU_SHADER_LIB_TEXT
         "std::vector<std::string> defines;\n        std::string              variant = key.use_subgroup_matrix ? \"mul_mat_subgroup_matrix\" : \"mul_mat_reg_tile\";"
-        "std::vector<std::string> defines;\n        if (!context.supports_shader_f16) defines.push_back(\"NO_SHADER_F16\");\n        std::string              variant = key.use_subgroup_matrix ? \"mul_mat_subgroup_matrix\" : \"mul_mat_reg_tile\";"
+        "std::vector<std::string> defines;\n        if (!context.supports_shader_f16) {\n            defines.push_back(\"NO_SHADER_F16\");\n            GGML_LOG_INFO(\"AI_CHAT_WEBGPU_MULMAT_SHADER_F16_POLICY supports_shader_f16=0 no_shader_f16_define=1\\n\");\n        }\n        std::string              variant = key.use_subgroup_matrix ? \"mul_mat_subgroup_matrix\" : \"mul_mat_reg_tile\";"
         "select portable F32 arithmetic in upstream register-tile GEMM")
+    string(FIND "\${AI_CHAT_WEBGPU_SHADER_LIB_TEXT}" "AI_CHAT_WEBGPU_MULMAT_SHADER_F16_POLICY" AI_CHAT_WEBGPU_MULMAT_F16_POLICY_VERIFY)
+    if (AI_CHAT_WEBGPU_MULMAT_F16_POLICY_VERIFY EQUAL -1)
+        message(FATAL_ERROR "No-ShaderF16 register-tile GEMM dispatch diagnostic was not installed")
+    endif()
     string(APPEND AI_CHAT_WEBGPU_SHADER_LIB_TEXT "\n// AI_CHAT_NO_SHADER_F16_QUANTIZED_GEMM_PIPELINE_V1\n")
     file(WRITE "${AI_CHAT_WEBGPU_SHADER_LIB_SOURCE}" "${AI_CHAT_WEBGPU_SHADER_LIB_TEXT}")
 endif()
