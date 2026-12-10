@@ -421,6 +421,37 @@ if (AI_CHAT_WEBGPU_QUANTIZED_GEMM_DECLS_PATCHED EQUAL -1)
 endif()
 
 
+# The binary shader is used for ADD/SUB/MUL/DIV. Its upstream template
+# unconditionally enables ShaderF16 even for TYPE_F32 variants (for example
+# ADD_f32_inplace), so Dawn rejects the module before the first graph node.
+# Keep the F16 path unchanged, but compile F32 variants without the optional
+# WGSL feature. This is a type-selected shader fix, not an operation-name hack.
+set(AI_CHAT_WEBGPU_BINARY_SHADER "${llama_cpp_SOURCE_DIR}/ggml/src/ggml-webgpu/wgsl-shaders/binary.wgsl")
+if (NOT EXISTS "${AI_CHAT_WEBGPU_BINARY_SHADER}")
+    message(FATAL_ERROR "Pinned GGML WebGPU binary shader is missing")
+endif()
+file(READ "${AI_CHAT_WEBGPU_BINARY_SHADER}" AI_CHAT_WEBGPU_BINARY_SHADER_TEXT)
+string(FIND "${AI_CHAT_WEBGPU_BINARY_SHADER_TEXT}" "AI_CHAT_NO_SHADER_F16_BINARY_V1" AI_CHAT_WEBGPU_BINARY_SHADER_PATCHED)
+if (AI_CHAT_WEBGPU_BINARY_SHADER_PATCHED EQUAL -1)
+    string(FIND "${AI_CHAT_WEBGPU_BINARY_SHADER_TEXT}" "enable f16;" AI_CHAT_WEBGPU_BINARY_F16_ENABLE_POS)
+    if (AI_CHAT_WEBGPU_BINARY_F16_ENABLE_POS EQUAL -1)
+        message(FATAL_ERROR "Pinned binary shader no longer contains the expected ShaderF16 declaration")
+    endif()
+    string(REPLACE
+        "enable f16;"
+        "#ifdef TYPE_F16\\nenable f16;\\n#endif"
+        AI_CHAT_WEBGPU_BINARY_SHADER_TEXT "${AI_CHAT_WEBGPU_BINARY_SHADER_TEXT}")
+    string(APPEND AI_CHAT_WEBGPU_BINARY_SHADER_TEXT "\\n// AI_CHAT_NO_SHADER_F16_BINARY_V1\\n")
+    file(WRITE "${AI_CHAT_WEBGPU_BINARY_SHADER}" "${AI_CHAT_WEBGPU_BINARY_SHADER_TEXT}")
+endif()
+file(READ "${AI_CHAT_WEBGPU_BINARY_SHADER}" AI_CHAT_WEBGPU_BINARY_SHADER_VERIFY_TEXT)
+string(FIND "${AI_CHAT_WEBGPU_BINARY_SHADER_VERIFY_TEXT}" "#ifdef TYPE_F16" AI_CHAT_WEBGPU_BINARY_F16_GUARD_VERIFY)
+string(FIND "${AI_CHAT_WEBGPU_BINARY_SHADER_VERIFY_TEXT}" "AI_CHAT_NO_SHADER_F16_BINARY_V1" AI_CHAT_WEBGPU_BINARY_MARKER_VERIFY)
+if (AI_CHAT_WEBGPU_BINARY_F16_GUARD_VERIFY EQUAL -1 OR AI_CHAT_WEBGPU_BINARY_MARKER_VERIFY EQUAL -1)
+    message(FATAL_ERROR "F32 binary shader still unconditionally requests ShaderF16")
+endif()
+
+
 string(FIND "${AI_CHAT_WEBGPU_SHADER_LIB_TEXT}" "AI_CHAT_NO_SHADER_F16_QUANTIZED_GEMM_PIPELINE_V1" AI_CHAT_WEBGPU_QUANTIZED_GEMM_PIPELINE_VERIFY)
 string(FIND "${AI_CHAT_WEBGPU_MATMUL_TILE_TEXT}" "AI_CHAT_NO_SHADER_F16_QUANTIZED_GEMM_TILE_V1" AI_CHAT_WEBGPU_QUANTIZED_GEMM_TILE_VERIFY)
 string(FIND "${AI_CHAT_WEBGPU_MATMUL_TILE_TEXT}" "#define f16 f32" AI_CHAT_WEBGPU_F16_ALIAS_VERIFY)
