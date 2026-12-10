@@ -347,7 +347,8 @@ jobs:
             ggml_is_quantized \
             GGML_MAX_SRC \
             AI_CHAT_GENERIC_FP32_OP_WHITELIST_V2 \
-            GGML_OP_SUM_ROWS \\\n            AI_CHAT_NO_SHADER_F16_BINARY_V1; do
+            GGML_OP_SUM_ROWS \
+            AI_CHAT_NO_SHADER_F16_BINARY_V1; do
             if ! grep -q "$marker" "$patch_file"; then
               echo "::error::Missing CMake-enforced WebGPU patch marker: $marker"
               exit 1
